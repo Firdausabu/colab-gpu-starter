@@ -476,13 +476,12 @@ def configure_render(width: int, height: int, samples: int, output_dir: str) -> 
     scene.cycles.volume_bounces = 0
     scene.cycles.sample_clamp_indirect = 8.0
 
-    # Try GPU (OptiX -> CUDA), otherwise CPU
+    # Try GPU (CUDA first on Colab for rock-solid compatibility, then OptiX), otherwise CPU
     prefs = bpy.context.preferences.addons.get("cycles")
     gpu_enabled = False
-    active_backend = "CPU"
     if prefs:
         cprefs = prefs.preferences
-        for compute_type in ("OPTIX", "CUDA"):
+        for compute_type in ("CUDA", "OPTIX"):
             try:
                 cprefs.compute_device_type = compute_type
                 cprefs.get_devices()
@@ -497,18 +496,21 @@ def configure_render(width: int, height: int, samples: int, output_dir: str) -> 
                 if has_gpu:
                     scene.cycles.device = "GPU"
                     gpu_enabled = True
-                    active_backend = compute_type
                     break
             except Exception as exc:
                 print(f"[Cycles] {compute_type} unavailable: {exc}")
 
-    if active_backend == "OPTIX":
+    # Use OpenImageDenoise instead of OptiX denoiser (Colab T4 lacks OptiX denoiser runtime)
+    if scene.cycles.use_denoising:
         try:
-            scene.cycles.denoiser = "OPTIX"
-            print("[Cycles] Using GPU OptiX denoiser")
+            scene.cycles.denoiser = "OPENIMAGEDENOISE"
+            scene.cycles.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+            print("[Cycles] Using OpenImageDenoise denoiser")
         except Exception:
-            pass
-    elif not gpu_enabled:
+            scene.cycles.use_denoising = False
+            print("[Cycles] Denoiser unavailable, continuing without denoising")
+
+    if not gpu_enabled:
         scene.cycles.device = "CPU"
         print("[Cycles] WARNING: Falling back to CPU rendering (much slower!).")
 
