@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Perodua Myvi — 45° Drone Shot (Three.js)</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #1b1620;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+    #hud {
+      position: fixed;
+      left: 16px;
+      bottom: 16px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: rgba(16, 13, 20, 0.65);
+      color: #f4efe6;
+      font-size: 13px;
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+    }
+    #hud strong { color: #f6c42f; }
+    body.render-mode #hud { display: none; }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <strong>Perodua Myvi</strong> · 45° Drone Top-Shot · 30° Evening Sun · 5s Loop
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.162.0/build/three.module.js"
+      }
+    }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+
+    const params = new URLSearchParams(window.location.search);
+    const isRenderMode = params.get("render") === "1";
+    const targetWidth = parseInt(params.get("w") || window.innerWidth, 10);
+    const targetHeight = parseInt(params.get("h") || window.innerHeight, 10);
+    const sunElevDeg = parseFloat(params.get("sun") || "30");
+    const camElevDeg = parseFloat(params.get("angle") || "45");
+
+    if (isRenderMode) {
+      document.body.classList.add("render-mode");
+    }
+
+    // -----------------------------------------------------------------------
+    // Renderer & Scene
+    // -----------------------------------------------------------------------
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      preserveDrawingBuffer: true,
+      powerPreference: "high-performance",
+    });
+    renderer.setPixelRatio(isRenderMode ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(isRenderMode ? targetWidth : window.innerWidth, isRenderMode ? targetHeight : window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    document.body.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x523c4e); // Warm dusk sky horizon tone
+    scene.fog = new THREE.FogExp2(0x6e4a47, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(
+      42,
+      (isRenderMode ? targetWidth : window.innerWidth) / (isRenderMode ? targetHeight : window.innerHeight),
+      0.2,
+      300
+    );
+
+    // -----------------------------------------------------------------------
+    // Evening Lighting (30° Sun Elevation)
+    // -----------------------------------------------------------------------
+    const hemiLight = new THREE.HemisphereLight(0xc290a8, 0x3b3528, 0.95);
+    scene.add(hemiLight);
+
+    const sunElevRad = THREE.MathUtils.degToRad(sunElevDeg);
+    const sunAzimRad = THREE.MathUtils.degToRad(58); // Diagonal across the road
+    const sunDist = 55;
+
+    const sunLight = new THREE.DirectionalLight(0xffb266, 3.6);
+    sunLight.castShadow = true;
+    sunLight.shadow.mapSize.set(2048, 2048);
+    sunLight.shadow.camera.near = 5;
+    sunLight.shadow.camera.far = 140;
+    const shadowHalf = 28;
+    sunLight.shadow.camera.left = -shadowHalf;
+    sunLight.shadow.camera.right = shadowHalf;
+    sunLight.shadow.camera.top = shadowHalf;
+    sunLight.shadow.camera.bottom = -shadowHalf;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.025;
+    scene.add(sunLight);
+    scene.add(sunLight.target);
+
+    const sunOffset = new THREE.Vector3(
+      Math.cos(sunElevRad) * Math.sin(sunAzimRad) * sunDist,
+      Math.sin(sunElevRad) * sunDist,
+      Math.cos(sunElevRad) * Math.cos(sunAzimRad) * sunDist
+    );
+
+    // -----------------------------------------------------------------------
+    // Procedural Asphalt Texture
+    // -----------------------------------------------------------------------
+    function createAsphaltTexture() {
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 512;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#2b2d31";
+      ctx.fillRect(0, 0, 512, 512);
+
+      // Grain noise
+      for (let i = 0; i < 24000; i++) {
+        const x = Math.random() * 512;
+        const y = Math.random() * 512;
+        const v = 32 + Math.floor(Math.random() * 34);
+        ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+        ctx.fillRect(x, y, 2, 2);
+      }
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 35);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    function createPlateTexture(text) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 256;
+      canvas.height = 64;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#111214";
+      ctx.fillRect(0, 0, 256, 64);
+      ctx.strokeStyle = "#f2f2f2";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, 248, 56);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 36px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 128, 34);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    }
+
+    // -----------------------------------------------------------------------
+    // Environment: Road, Markings, Guardrails, Streetlights, Trees
+    // -----------------------------------------------------------------------
+    const roadWidth = 9.4;
+    const roadLength = 190;
+
+    // Ground grass
+    const groundMat = new THREE.MeshStandardMaterial({ color: 0x334723, roughness: 0.95 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(240, roadLength + 100), groundMat);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.05;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // Asphalt road
+    const asphaltMat = new THREE.MeshStandardMaterial({
+      map: createAsphaltTexture(),
+      roughness: 0.84,
+      metalness: 0.05,
+    });
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth, roadLength), asphaltMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.y = 0;
+    road.receiveShadow = true;
+    scene.add(road);
+
+    // Markings
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xebe6dc, roughness: 0.65 });
+    const yellowLineMat = new THREE.MeshStandardMaterial({ color: 0xf0b52b, roughness: 0.65 });
+
+    for (const side of [-1, 1]) {
+      const edgeLine = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.015, roadLength), whiteMat);
+      edgeLine.position.set(side * (roadWidth / 2 - 0.36), 0.008, 0);
+      edgeLine.receiveShadow = true;
+      scene.add(edgeLine);
+    }
+
+    for (let z = -roadLength / 2 + 2; z < roadLength / 2; z += 6.2) {
+      const dash = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.015, 3.0), yellowLineMat);
+      dash.position.set(0, 0.008, z);
+      dash.receiveShadow = true;
+      scene.add(dash);
+    }
+
+    // Concrete curbs & Guardrails
+    const concreteMat = new THREE.MeshStandardMaterial({ color: 0x66625d, roughness: 0.88 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.35, metalness: 0.82 });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.45, metalness: 0.78 });
+    const lampMat = new THREE.MeshStandardMaterial({
+      color: 0xffd58f,
+      emissive: 0xffb347,
+      emissiveIntensity: 2.2,
+    });
+
+    for (const side of [-1, 1]) {
+      const curb = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.12, roadLength), concreteMat);
+      curb.position.set(side * (roadWidth / 2 + 0.55), 0.05, 0);
+      curb.receiveShadow = true;
+      curb.castShadow = true;
+      scene.add(curb);
+
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.26, roadLength), metalMat);
+      rail.position.set(side * (roadWidth / 2 + 1.05), 0.58, 0);
+      rail.castShadow = true;
+      rail.receiveShadow = true;
+      scene.add(rail);
+
+      for (let z = -roadLength / 2; z <= roadLength / 2; z += 4.5) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.7, 0.11), metalMat);
+        post.position.set(side * (roadWidth / 2 + 1.08), 0.35, z);
+        post.castShadow = true;
+        scene.add(post);
+      }
+    }
+
+    // Streetlights (along left side in world coords)
+    for (let z = -70; z <= 80; z += 22) {
+      const px = -(roadWidth / 2 + 1.65);
+      const pole = new THREE.Mesh(new THREE.BoxGeometry(0.14, 6.8, 0.14), poleMat);
+      pole.position.set(px, 3.4, z);
+      pole.castShadow = true;
+      scene.add(pole);
+
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.12, 0.12), poleMat);
+      arm.position.set(px + 0.95, 6.72, z);
+      arm.castShadow = true;
+      scene.add(arm);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.1, 0.28), lampMat);
+      head.position.set(px + 1.75, 6.6, z);
+      scene.add(head);
+    }
+
+    // Procedural roadside trees (deterministic seed)
+    let seed = 1337;
+    function rand() {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    }
+
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x452d1d, roughness: 0.92 });
+    const foliageMats = [
+      new THREE.MeshStandardMaterial({ color: 0x264419, roughness: 0.86 }),
+      new THREE.MeshStandardMaterial({ color: 0x33531e, roughness: 0.86 }),
+      new THREE.MeshStandardMaterial({ color: 0x43541c, roughness: 0.88 }),
+    ];
+
+    for (const side of [-1, 1]) {
+      let z = -roadLength / 2 + 8;
+      while (z < roadLength / 2 - 8) {
+        const x = side * (roadWidth / 2 + 3.8 + rand() * 9.5);
+        const h = 2.6 + rand() * 2.0;
+        const r = 1.65 + rand() * 1.45;
+
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.3, h, 8), trunkMat);
+        trunk.position.set(x, h / 2, z);
+        trunk.castShadow = true;
+        scene.add(trunk);
+
+        const canopy = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), foliageMats[Math.floor(rand() * foliageMats.length)]);
+        canopy.position.set(x, h + r * 0.55, z);
+        canopy.scale.set(0.95 + rand() * 0.25, 0.8 + rand() * 0.3, 0.95 + rand() * 0.25);
+        canopy.castShadow = true;
+        canopy.receiveShadow = true;
+        scene.add(canopy);
+
+        z += 7.5 + rand() * 5.0;
+      }
+    }
+
+    // -----------------------------------------------------------------------
+    // Hero Car: Perodua Myvi (Iconic Compact Hatchback, facing +Z)
+    // -----------------------------------------------------------------------
+    function buildMyvi() {
+      const car = new THREE.Group();
+
+      // Classic Myvi King Yellow metallic clearcoat paint
+      const paintMat = new THREE.MeshPhysicalMaterial({
+        color: 0xf2b705,
+        metalness: 0.35,
+        roughness: 0.22,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+      });
+      const blackTrimMat = new THREE.MeshStandardMaterial({ color: 0x16171a, roughness: 0.5, metalness: 0.2 });
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0x101822,
+        roughness: 0.08,
+        metalness: 0.2,
+        clearcoat: 1.0,
+      });
+      const tireMat = new THREE.MeshStandardMaterial({ color: 0x141517, roughness: 0.88 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: 0xd0d4d8, roughness: 0.22, metalness: 0.9 });
+      const headlightMat = new THREE.MeshStandardMaterial({
+        color: 0xfff8e6,
+        emissive: 0xfff2cc,
+        emissiveIntensity: 3.0,
+      });
+      const drlMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        emissive: 0xddeeff,
+        emissiveIntensity: 2.2,
+      });
+      const taillightMat = new THREE.MeshStandardMaterial({
+        color: 0xff221c,
+        emissive: 0xe61914,
+        emissiveIntensity: 2.8,
+      });
+
+      // Lower hatchback body (short & tall Myvi profile: W=1.74, H=0.66, L=3.88)
+      const lowerBody = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.64, 3.88), paintMat);
+      lowerBody.position.set(0, 0.56, 0);
+      lowerBody.castShadow = true;
+      lowerBody.receiveShadow = true;
+      car.add(lowerBody);
+
+      // Slightly sculpted front & rear bumpers
+      const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(1.70, 0.34, 0.24), paintMat);
+      frontBumper.position.set(0, 0.40, 1.94);
+      frontBumper.castShadow = true;
+      car.add(frontBumper);
+
+      const frontGrille = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.18, 0.08), blackTrimMat);
+      frontGrille.position.set(0, 0.56, 1.97);
+      car.add(frontGrille);
+
+      const lowerIntake = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.16, 0.08), blackTrimMat);
+      lowerIntake.position.set(0, 0.32, 2.04);
+      car.add(lowerIntake);
+
+      const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.38, 0.20), paintMat);
+      rearBumper.position.set(0, 0.42, -1.94);
+      rearBumper.castShadow = true;
+      car.add(rearBumper);
+
+      const rearDiffuser = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.16, 0.08), blackTrimMat);
+      rearDiffuser.position.set(0, 0.29, -2.02);
+      car.add(rearDiffuser);
+
+      // Compact sloping hood
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.14, 0.92), paintMat);
+      hood.position.set(0, 0.90, 1.24);
+      hood.rotation.x = THREE.MathUtils.degToRad(9);
+      hood.castShadow = true;
+      car.add(hood);
+
+      // Tall hatchback cabin (distinct Myvi shape extending almost to the rear bumper!)
+      const cabinShape = new THREE.Shape();
+      // Profile in (Z, Y) plane — mapped onto X after extrude rotation
+      cabinShape.moveTo(-1.82, 0.84); // Rear tailgate bottom
+      cabinShape.lineTo(-1.58, 1.48); // Steep hatchback rear glass
+      cabinShape.lineTo(0.46, 1.48);  // Flat Myvi roof
+      cabinShape.lineTo(1.06, 0.84);  // Raked front windshield
+      cabinShape.closePath();
+
+      const cabinGeo = new THREE.ExtrudeGeometry(cabinShape, {
+        depth: 1.50,
+        bevelEnabled: true,
+        bevelThickness: 0.06,
+        bevelSize: 0.05,
+        bevelSegments: 2,
+      });
+      cabinGeo.center();
+      cabinGeo.rotateY(-Math.PI / 2); // Align profile along +Z forward
+      const cabin = new THREE.Mesh(cabinGeo, paintMat);
+      cabin.position.set(0, 1.16, -0.35);
+      cabin.castShadow = true;
+      cabin.receiveShadow = true;
+      car.add(cabin);
+
+      // Dark tinted greenhouse window wrap
+      const frontWindshield = new THREE.Mesh(new THREE.PlaneGeometry(1.36, 0.72), glassMat);
+      frontWindshield.position.set(0, 1.18, 0.78);
+      frontWindshield.rotation.x = -THREE.MathUtils.degToRad(47);
+      car.add(frontWindshield);
+
+      const rearGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.32, 0.62), glassMat);
+      rearGlass.position.set(0, 1.18, -1.73);
+      rearGlass.rotation.y = Math.PI;
+      rearGlass.rotation.x = -THREE.MathUtils.degToRad(22);
+      car.add(rearGlass);
+
+      // Side windows + black B-pillar dividers
+      for (const side of [-1, 1]) {
+        const sideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.44, 1.98), glassMat);
+        sideGlass.position.set(side * 0.80, 1.18, -0.44);
+        car.add(sideGlass);
+
+        const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.46, 0.14), blackTrimMat);
+        bPillar.position.set(side * 0.805, 1.18, -0.22);
+        car.add(bPillar);
+
+        // Side mirrors
+        const mirror = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.12, 0.14), paintMat);
+        mirror.position.set(side * 0.96, 0.96, 0.68);
+        mirror.castShadow = true;
+        car.add(mirror);
+
+        // Door handles
+        for (const dz of [0.10, -0.78]) {
+          const handle = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.18), blackTrimMat);
+          handle.position.set(side * 0.88, 0.78, dz);
+          car.add(handle);
+        }
+      }
+
+      // Roof-mounted hatchback spoiler (signature Myvi Advance/AV look)
+      const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.07, 0.28), blackTrimMat);
+      spoiler.position.set(0, 1.50, -1.58);
+      spoiler.rotation.x = -THREE.MathUtils.degToRad(6);
+      spoiler.castShadow = true;
+      car.add(spoiler);
+
+      // Shark fin antenna
+      const antenna = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.18, 4), blackTrimMat);
+      antenna.position.set(0, 1.58, -1.18);
+      antenna.rotation.x = -THREE.MathUtils.degToRad(24);
+      car.add(antenna);
+
+      // Rear wiper
+      const wiper = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.03, 0.03), blackTrimMat);
+      wiper.position.set(0.12, 0.96, -1.86);
+      wiper.rotation.z = THREE.MathUtils.degToRad(8);
+      car.add(wiper);
+
+      // License plates ("MYVI")
+      const plateMat = new THREE.MeshStandardMaterial({ map: createPlateTexture("MYVI"), roughness: 0.4 });
+      const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.13), plateMat);
+      frontPlate.position.set(0, 0.42, 2.075);
+      car.add(frontPlate);
+
+      const rearPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.13), plateMat);
+      rearPlate.position.set(0, 0.56, -2.045);
+      rearPlate.rotation.y = Math.PI;
+      car.add(rearPlate);
+
+      // Headlights, DRLs & Taillights
+      for (const side of [-1, 1]) {
+        const hl = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.14, 0.12), headlightMat);
+        hl.position.set(side * 0.62, 0.68, 1.94);
+        car.add(hl);
+
+        const drl = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.04, 0.13), drlMat);
+        drl.position.set(side * 0.62, 0.60, 1.95);
+        car.add(drl);
+
+        // Wide wraparound Myvi taillights
+        const tl = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.18, 0.12), taillightMat);
+        tl.position.set(side * 0.58, 0.72, -1.94);
+        car.add(tl);
+
+        // Headlight spot beam illuminating the evening asphalt
+        const spot = new THREE.SpotLight(0xfff0c8, 18, 22, THREE.MathUtils.degToRad(34), 0.6, 1.4);
+        spot.position.set(side * 0.62, 0.66, 2.0);
+        spot.target.position.set(side * 0.7, 0.0, 12.0);
+        car.add(spot);
+        car.add(spot.target);
+      }
+
+      // 4 Alloy Wheels
+      const wheels = [];
+      const wheelRadius = 0.30;
+      const wheelPos = [
+        [-0.84, wheelRadius, 1.24],
+        [0.84, wheelRadius, 1.24],
+        [-0.84, wheelRadius, -1.24],
+        [0.84, wheelRadius, -1.24],
+      ];
+
+      for (const [wx, wy, wz] of wheelPos) {
+        const wg = new THREE.Group();
+        wg.position.set(wx, wy, wz);
+
+        const tire = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.22, 24), tireMat);
+        tire.rotation.z = Math.PI / 2;
+        tire.castShadow = true;
+        wg.add(tire);
+
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(wheelRadius * 0.64, wheelRadius * 0.64, 0.235, 16), rimMat);
+        rim.rotation.z = Math.PI / 2;
+        wg.add(rim);
+
+        // Simple spoke bars so wheel spin reads clearly
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.245, wheelRadius * 1.15, 0.055), blackTrimMat);
+        wg.add(spoke);
+        const spoke2 = spoke.clone();
+        spoke2.rotation.x = Math.PI / 2;
+        wg.add(spoke2);
+
+        car.add(wg);
+        wheels.push(wg);
+      }
+
+      return { car, wheels, wheelRadius };
+    }
+
+    const { car: myvi, wheels, wheelRadius } = buildMyvi();
+    myvi.position.x = 2.15; // Left-hand drive / right lane visually framed
+    scene.add(myvi);
+
+    // -----------------------------------------------------------------------
+    // Deterministic Animation & 45° Drone Camera Tracking
+    // -----------------------------------------------------------------------
+    const startZ = -24;
+    const endZ = 24;
+    const camElevRad = THREE.MathUtils.degToRad(camElevDeg);
+    const droneDist = 14.5;
+
+    function updateSceneAtProgress(t) {
+      const clampedT = Math.max(0, Math.min(1, t));
+      const z = THREE.MathUtils.lerp(startZ, endZ, clampedT);
+      myvi.position.z = z;
+
+      // Wheel spin matching distance traveled along +Z
+      const distance = z - startZ;
+      const spinAngle = distance / wheelRadius;
+      for (const w of wheels) {
+        w.rotation.x = spinAngle;
+      }
+
+      // Keep crisp directional sun shadow box centered on the moving Myvi
+      sunLight.target.position.set(myvi.position.x, 0, myvi.position.z);
+      sunLight.position.copy(sunLight.target.position).add(sunOffset);
+
+      // 45-degree drone tracking shot with gentle rear-side orbit drift
+      const azimDeg = THREE.MathUtils.lerp(152, 206, clampedT); // Smooth drone sweep around rear 45°
+      const azimRad = THREE.MathUtils.degToRad(azimDeg);
+      const horizDist = Math.cos(camElevRad) * droneDist;
+      const height = Math.sin(camElevRad) * droneDist;
+
+      camera.position.set(
+        myvi.position.x + Math.sin(azimRad) * horizDist,
+        height,
+        myvi.position.z + Math.cos(azimRad) * horizDist
+      );
+      camera.lookAt(myvi.position.x, 0.75, myvi.position.z + 1.1);
+    }
+
+    // Expose deterministic API for Playwright headless frame capture
+    window.__SCENE_API__ = {
+      setFrame(frameIndex, totalFrames) {
+        const t = totalFrames > 1 ? frameIndex / (totalFrames - 1) : 0;
+        updateSceneAtProgress(t);
+        renderer.render(scene, camera);
+      },
+      getCanvasDataUrl() {
+        return renderer.domElement.toDataURL("image/png");
+      },
+    };
+
+    // Initial render
+    updateSceneAtProgress(0.5);
+    renderer.render(scene, camera);
+
+    // Live interactive preview loop (disabled in headless render mode)
+    if (!isRenderMode) {
+      const durationMs = 5000;
+      const startTime = performance.now();
+      function animate(now) {
+        const t = ((now - startTime) % durationMs) / durationMs;
+        updateSceneAtProgress(t);
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+      }
+      requestAnimationFrame(animate);
+
+      window.addEventListener("resize", () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+  </script>
+</body>
+</html>
