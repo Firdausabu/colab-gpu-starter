@@ -526,8 +526,9 @@ def configure_render(width: int, height: int, samples: int, output_dir: str) -> 
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
 
-    os.makedirs(output_dir, exist_ok=True)
-    scene.render.filepath = os.path.join(output_dir, "frame_")
+    abs_output = os.path.abspath(output_dir)
+    os.makedirs(abs_output, exist_ok=True)
+    scene.render.filepath = os.path.join(abs_output, "frame_")
 
 
 def main() -> None:
@@ -546,12 +547,13 @@ def main() -> None:
 
     if args.preview_frame > 0:
         bpy.context.scene.frame_set(args.preview_frame)
-        bpy.context.scene.render.filepath = os.path.join(args.output, f"preview_{args.preview_frame:04d}.png")
+        preview_path = os.path.join(os.path.abspath(args.output), f"preview_{args.preview_frame:04d}.png")
+        bpy.context.scene.render.filepath = preview_path
         bpy.ops.render.render(write_still=True)
-        print(f"[Blender] Rendered preview frame {args.preview_frame}")
+        print(f"[Blender] Rendered preview frame to {preview_path}")
     else:
         bpy.ops.render.render(animation=True)
-        print(f"[Blender] Finished rendering animation to {args.output}")
+        print(f"[Blender] Finished rendering animation to {os.path.abspath(args.output)}")
 
 
 if __name__ == "__main__":
