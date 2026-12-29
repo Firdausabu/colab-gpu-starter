@@ -734,8 +734,9 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
     mod = ocean.modifiers.new("Ocean", "OCEAN")
     mod.geometry_mode = "GENERATE"
     mod.spatial_size = 200
-    mod.resolution = min(16, ocean_res)
-    mod.render_resolution = ocean_res
+    mod.resolution = ocean_res
+    if hasattr(mod, "viewport_resolution"):
+        mod.viewport_resolution = min(16, ocean_res)
     mod.depth = 200.0
     mod.choppiness = 1.65
     mod.wave_scale = 1.45
