@@ -342,13 +342,15 @@ def build_car(lane_x: float = 2.1):
             vertices=16,
             radius=wheel_radius * 0.62,
             depth=0.28,
-            location=(0.0, 0.0, 0.0),
+            location=pos,
+            rotation=(0.0, math.radians(90), 0.0),
         )
         rim = bpy.context.active_object
         rim.name = f"Rim_{i}"
         bpy.ops.object.shade_smooth()
         rim.data.materials.append(rim_mat)
         rim.parent = wheel
+        rim.matrix_parent_inverse = wheel.matrix_world.inverted()
         wheels.append(wheel)
 
     return car_root, wheels, wheel_radius
