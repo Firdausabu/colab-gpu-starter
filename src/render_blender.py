@@ -463,17 +463,23 @@ def setup_camera_and_animation(
 def configure_render(width: int, height: int, samples: int, output_dir: str) -> None:
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
+    scene.render.use_persistent_data = True  # Reuse BVH & textures across frames
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
-    scene.cycles.adaptive_threshold = 0.03
+    scene.cycles.adaptive_threshold = 0.05
     scene.cycles.use_denoising = True
-    scene.cycles.max_bounces = 6
-    scene.cycles.diffuse_bounces = 3
-    scene.cycles.glossy_bounces = 3
+    scene.cycles.max_bounces = 4
+    scene.cycles.diffuse_bounces = 2
+    scene.cycles.glossy_bounces = 2
+    scene.cycles.transmission_bounces = 2
+    scene.cycles.transparent_max_bounces = 2
+    scene.cycles.volume_bounces = 0
+    scene.cycles.sample_clamp_indirect = 8.0
 
     # Try GPU (OptiX -> CUDA), otherwise CPU
     prefs = bpy.context.preferences.addons.get("cycles")
     gpu_enabled = False
+    active_backend = "CPU"
     if prefs:
         cprefs = prefs.preferences
         for compute_type in ("OPTIX", "CUDA"):
@@ -485,19 +491,26 @@ def configure_render(width: int, height: int, samples: int, output_dir: str) -> 
                     if dev.type == compute_type:
                         dev.use = True
                         has_gpu = True
+                        print(f"[Cycles] Using GPU device: {dev.name} ({compute_type})")
                     else:
                         dev.use = False
                 if has_gpu:
                     scene.cycles.device = "GPU"
                     gpu_enabled = True
-                    print(f"[Cycles] Enabled GPU backend: {compute_type}")
+                    active_backend = compute_type
                     break
             except Exception as exc:
                 print(f"[Cycles] {compute_type} unavailable: {exc}")
 
-    if not gpu_enabled:
+    if active_backend == "OPTIX":
+        try:
+            scene.cycles.denoiser = "OPTIX"
+            print("[Cycles] Using GPU OptiX denoiser")
+        except Exception:
+            pass
+    elif not gpu_enabled:
         scene.cycles.device = "CPU"
-        print("[Cycles] Falling back to CPU rendering.")
+        print("[Cycles] WARNING: Falling back to CPU rendering (much slower!).")
 
     # Filmic / AgX look for rich evening highlights
     for vt in ("AgX", "Filmic"):
