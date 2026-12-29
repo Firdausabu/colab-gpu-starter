@@ -286,60 +286,89 @@ def jet_pose(frame: float):
 # ---------------------------------------------------------------------------
 
 def build_jet_materials():
-    # 1. Matte tactical low-visibility gray paint (Roughness 0.45-0.55, Metallic 0.2)
+    # 1. Realistic matte tactical low-visibility gray aircraft skin (NO brick pattern!)
     paint = bpy.data.materials.new("JetTacticalGray")
     paint.use_nodes = True
     n, l = paint.node_tree.nodes, paint.node_tree.links
     bsdf = n.get("Principled BSDF")
     tc = n.new("ShaderNodeTexCoord")
 
-    # Panel seams via Brick/Voronoi + grime noise
-    noise_grime = n.new("ShaderNodeTexNoise")
-    noise_grime.inputs["Scale"].default_value = 9.0
-    noise_grime.inputs["Detail"].default_value = 10.0
-    noise_grime.inputs["Roughness"].default_value = 0.68
+    # Subtle two-tone low-vis tactical slate gray panels using large Voronoi cells
+    vor = n.new("ShaderNodeTexVoronoi")
+    vor.feature = "F1"
+    vor.distance = "MANHATTAN"
+    vor.inputs["Scale"].default_value = 0.85
+    vor.inputs["Randomness"].default_value = 0.08  # Subtle aircraft sheet-metal panels
 
+    panel_ramp = n.new("ShaderNodeValToRGB")
+    panel_ramp.color_ramp.elements[0].position = 0.15
+    panel_ramp.color_ramp.elements[0].color = (0.14, 0.16, 0.19, 1.0)  # Dark low-vis slate gray
+    panel_ramp.color_ramp.elements[1].position = 0.85
+    panel_ramp.color_ramp.elements[1].color = (0.21, 0.23, 0.26, 1.0)  # Mid tactical gray
+
+    # Fine airflow oil streaks along fuselage length (Y)
     mapping_streak = n.new("ShaderNodeMapping")
-    mapping_streak.inputs["Scale"].default_value = (6.0, 0.55, 6.0)
+    mapping_streak.inputs["Scale"].default_value = (4.5, 0.45, 4.5)
     noise_streak = n.new("ShaderNodeTexNoise")
-    noise_streak.inputs["Scale"].default_value = 5.5
-    noise_streak.inputs["Detail"].default_value = 6.0
+    noise_streak.inputs["Scale"].default_value = 3.8
+    noise_streak.inputs["Detail"].default_value = 8.0
+    noise_streak.inputs["Roughness"].default_value = 0.65
 
-    brick = n.new("ShaderNodeTexBrick")
-    brick.inputs["Scale"].default_value = 3.2
-    brick.inputs["Mortar Size"].default_value = 0.018
-    brick.inputs["Mortar Smooth"].default_value = 0.2
-    brick.inputs["Color1"].default_value = (0.31, 0.34, 0.38, 1.0)
-    brick.inputs["Color2"].default_value = (0.26, 0.29, 0.33, 1.0)
-    brick.inputs["Mortar"].default_value = (0.11, 0.12, 0.14, 1.0)
+    streak_ramp = n.new("ShaderNodeValToRGB")
+    streak_ramp.color_ramp.elements[0].position = 0.35
+    streak_ramp.color_ramp.elements[0].color = (0.72, 0.72, 0.74, 1.0)
+    streak_ramp.color_ramp.elements[1].position = 0.78
+    streak_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
 
-    mix_col = n.new("ShaderNodeMix")
-    mix_col.data_type = "RGBA"
-    mix_col.blend_type = "MULTIPLY"
-    mix_col.inputs["Factor"].default_value = 0.38
+    # Ambient occlusion grime in seams, pylons & intake corners
+    ao = n.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 8
+    ao.inputs["Distance"].default_value = 0.8
 
-    ramp_rough = n.new("ShaderNodeValToRGB")
-    ramp_rough.color_ramp.elements[0].position = 0.25
-    ramp_rough.color_ramp.elements[0].color = (0.45, 0.45, 0.45, 1.0)
-    ramp_rough.color_ramp.elements[1].position = 0.80
-    ramp_rough.color_ramp.elements[1].color = (0.55, 0.55, 0.55, 1.0)
+    mix_streak = n.new("ShaderNodeMix")
+    mix_streak.data_type = "RGBA"
+    mix_streak.blend_type = "MULTIPLY"
+    mix_streak.inputs["Factor"].default_value = 0.65
+
+    mix_ao = n.new("ShaderNodeMix")
+    mix_ao.data_type = "RGBA"
+    mix_ao.blend_type = "MULTIPLY"
+    mix_ao.inputs["Factor"].default_value = 0.55
+
+    # Roughness variation (0.42 - 0.56)
+    noise_rough = n.new("ShaderNodeTexNoise")
+    noise_rough.inputs["Scale"].default_value = 6.5
+    noise_rough.inputs["Detail"].default_value = 7.0
+    map_rough = n.new("ShaderNodeMapRange")
+    map_rough.inputs["From Min"].default_value = 0.25
+    map_rough.inputs["From Max"].default_value = 0.78
+    map_rough.inputs["To Min"].default_value = 0.42
+    map_rough.inputs["To Max"].default_value = 0.56
 
     bump = n.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.18
-    bump.inputs["Distance"].default_value = 0.012
+    bump.inputs["Strength"].default_value = 0.06
+    bump.inputs["Distance"].default_value = 0.008
 
-    l.new(tc.outputs["Object"], noise_grime.inputs["Vector"])
+    l.new(tc.outputs["Object"], vor.inputs["Vector"])
+    l.new(vor.outputs["Color"], panel_ramp.inputs["Fac"])
     l.new(tc.outputs["Object"], mapping_streak.inputs["Vector"])
     l.new(mapping_streak.outputs["Vector"], noise_streak.inputs["Vector"])
-    l.new(tc.outputs["Object"], brick.inputs["Vector"])
-    l.new(brick.outputs["Color"], mix_col.inputs[6])
-    l.new(noise_streak.outputs["Fac"], mix_col.inputs[7])
-    l.new(mix_col.outputs[2], bsdf.inputs["Base Color"])
-    l.new(noise_grime.outputs["Fac"], ramp_rough.inputs["Fac"])
-    l.new(ramp_rough.outputs["Color"], bsdf.inputs["Roughness"])
-    l.new(brick.outputs["Fac"], bump.inputs["Height"])
+    l.new(noise_streak.outputs["Fac"], streak_ramp.inputs["Fac"])
+    l.new(panel_ramp.outputs["Color"], mix_streak.inputs[6])
+    l.new(streak_ramp.outputs["Color"], mix_streak.inputs[7])
+    l.new(mix_streak.outputs[2], mix_ao.inputs[6])
+    l.new(ao.outputs["Color"], mix_ao.inputs[7])
+    l.new(mix_ao.outputs[2], bsdf.inputs["Base Color"])
+
+    l.new(tc.outputs["Object"], noise_rough.inputs["Vector"])
+    l.new(noise_rough.outputs["Fac"], map_rough.inputs["Value"])
+    l.new(map_rough.outputs["Result"], bsdf.inputs["Roughness"])
+
+    l.new(noise_streak.outputs["Fac"], bump.inputs["Height"])
     l.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
-    set_bsdf(bsdf, "Metallic", 0.20)
+    set_bsdf(bsdf, "Metallic", 0.32)
+    set_bsdf(bsdf, ["Coat Weight", "Clearcoat"], 0.12)
+    set_bsdf(bsdf, ["Coat Roughness", "Clearcoat Roughness"], 0.35)
 
     # 2. Scorched titanium exhaust nozzles (Roughness 0.25-0.35, Metallic 0.95, iridescent heat tint)
     titanium = bpy.data.materials.new("ScorchedTitanium")
@@ -469,10 +498,11 @@ def build_jet_materials():
 
 
 def build_warship_materials():
-    # Battleship gray painted steel (Roughness 0.6-0.75, Metallic 0.15)
-    # + Edge wear exposing raw dark iron (Metallic 0.9, Roughness 0.4)
+    # Authentic cool naval haze-gray painted steel (reads unmistakably gray under warm dusk sun)
+    # + Steel panel variation & AO crevice grime
+    # + Edge wear exposing raw dark iron (Metallic 0.9, Roughness 0.38)
     # + Heavy vertical rust streaks near waterline (Z < 4.5m)
-    # + Wet sea-spray specular variation along lower hull (Roughness 0.08-0.15)
+    # + Wet sea-spray specular variation along lower hull (Roughness 0.08-0.14)
     hull = bpy.data.materials.new("WarshipSteel")
     hull.use_nodes = True
     n, l = hull.node_tree.nodes, hull.node_tree.links
@@ -482,78 +512,102 @@ def build_warship_materials():
     sep_pos = n.new("ShaderNodeSeparateXYZ")
     l.new(geom.outputs["Position"], sep_pos.inputs["Vector"])
 
-    # Rust vertical streak pattern
+    # Large steel plate variation so flat walls don't look plastic/flat
+    noise_plates = n.new("ShaderNodeTexNoise")
+    noise_plates.inputs["Scale"].default_value = 0.65
+    noise_plates.inputs["Detail"].default_value = 4.0
+    noise_plates.inputs["Roughness"].default_value = 0.55
+
+    plate_ramp = n.new("ShaderNodeValToRGB")
+    plate_ramp.color_ramp.elements[0].position = 0.25
+    plate_ramp.color_ramp.elements[0].color = (0.095, 0.112, 0.135, 1.0)  # Deep naval steel gray
+    plate_ramp.color_ramp.elements[1].position = 0.78
+    plate_ramp.color_ramp.elements[1].color = (0.165, 0.185, 0.210, 1.0)  # Haze gray
+
+    # Vertical rust streaks near waterline
     map_rust = n.new("ShaderNodeMapping")
-    map_rust.inputs["Scale"].default_value = (0.65, 0.65, 0.16)
+    map_rust.inputs["Scale"].default_value = (0.55, 0.55, 0.14)
     noise_rust = n.new("ShaderNodeTexNoise")
-    noise_rust.inputs["Scale"].default_value = 4.2
-    noise_rust.inputs["Detail"].default_value = 9.0
-    noise_rust.inputs["Roughness"].default_value = 0.7
+    noise_rust.inputs["Scale"].default_value = 3.8
+    noise_rust.inputs["Detail"].default_value = 10.0
+    noise_rust.inputs["Roughness"].default_value = 0.72
 
     rust_height = n.new("ShaderNodeMapRange")
     rust_height.clamp = True
     rust_height.inputs["From Min"].default_value = 0.2
-    rust_height.inputs["From Max"].default_value = 5.2
+    rust_height.inputs["From Max"].default_value = 5.4
     rust_height.inputs["To Min"].default_value = 1.0
     rust_height.inputs["To Max"].default_value = 0.0
 
     rust_mask = n.new("ShaderNodeMath")
     rust_mask.operation = "MULTIPLY"
     rust_ramp = n.new("ShaderNodeValToRGB")
-    rust_ramp.color_ramp.elements[0].position = 0.28
+    rust_ramp.color_ramp.elements[0].position = 0.26
     rust_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-    rust_ramp.color_ramp.elements[1].position = 0.62
+    rust_ramp.color_ramp.elements[1].position = 0.58
     rust_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
 
     # Edge wear via Pointiness
     edge_ramp = n.new("ShaderNodeValToRGB")
-    edge_ramp.color_ramp.elements[0].position = 0.515
+    edge_ramp.color_ramp.elements[0].position = 0.51
     edge_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-    edge_ramp.color_ramp.elements[1].position = 0.565
+    edge_ramp.color_ramp.elements[1].position = 0.56
     edge_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
 
-    # Wet sea-spray zone (Z < 3.6m)
+    # Ambient occlusion grime in deckhouse corners, railings & turrets
+    ao = n.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 8
+    ao.inputs["Distance"].default_value = 2.6
+
+    # Wet sea-spray zone (Z < 3.8m)
     wet_mask = n.new("ShaderNodeMapRange")
     wet_mask.clamp = True
     wet_mask.inputs["From Min"].default_value = 0.0
-    wet_mask.inputs["From Max"].default_value = 3.8
+    wet_mask.inputs["From Max"].default_value = 4.0
     wet_mask.inputs["To Min"].default_value = 1.0
     wet_mask.inputs["To Max"].default_value = 0.0
 
-    # Base steel + rust + edge wear colors
+    # Base steel + rust + edge wear + AO grime
     mix_rust = n.new("ShaderNodeMix")
     mix_rust.data_type = "RGBA"
-    mix_rust.inputs[6].default_value = (0.27, 0.30, 0.33, 1.0)  # Battleship gray
-    mix_rust.inputs[7].default_value = (0.24, 0.09, 0.04, 1.0)  # Oxidized rust
+    mix_rust.inputs[7].default_value = (0.16, 0.06, 0.025, 1.0)  # Dark oxidized rust
 
     mix_edge = n.new("ShaderNodeMix")
     mix_edge.data_type = "RGBA"
-    mix_edge.inputs[7].default_value = (0.12, 0.13, 0.14, 1.0)  # Raw dark iron
+    mix_edge.inputs[7].default_value = (0.08, 0.09, 0.105, 1.0)  # Exposed dark iron
 
-    # Metallic blend: 0.15 base -> 0.90 exposed iron edges
+    mix_ao = n.new("ShaderNodeMix")
+    mix_ao.data_type = "RGBA"
+    mix_ao.blend_type = "MULTIPLY"
+    mix_ao.inputs["Factor"].default_value = 0.65
+
+    # Metallic blend: 0.25 painted steel -> 0.90 exposed iron edges
     met_mix = n.new("ShaderNodeMapRange")
-    met_mix.inputs["To Min"].default_value = 0.15
+    met_mix.inputs["To Min"].default_value = 0.25
     met_mix.inputs["To Max"].default_value = 0.90
 
-    # Roughness blend: 0.65 dry -> 0.40 edge wear -> 0.11 drenched wet lower hull
+    # Roughness blend: 0.58-0.72 dry -> 0.38 edge wear -> 0.10 wet lower hull
     noise_micro = n.new("ShaderNodeTexNoise")
-    noise_micro.inputs["Scale"].default_value = 18.0
-    noise_micro.inputs["Detail"].default_value = 8.0
+    noise_micro.inputs["Scale"].default_value = 14.0
+    noise_micro.inputs["Detail"].default_value = 9.0
     dry_rough = n.new("ShaderNodeMapRange")
-    dry_rough.inputs["To Min"].default_value = 0.60
-    dry_rough.inputs["To Max"].default_value = 0.75
+    dry_rough.inputs["To Min"].default_value = 0.56
+    dry_rough.inputs["To Max"].default_value = 0.72
 
     rough_edge = n.new("ShaderNodeMix")
     rough_edge.data_type = "FLOAT"
-    rough_edge.inputs[3].default_value = 0.40
+    rough_edge.inputs[3].default_value = 0.38
 
     rough_wet = n.new("ShaderNodeMix")
     rough_wet.data_type = "FLOAT"
-    rough_wet.inputs[3].default_value = 0.11  # Wet sea-spray sheen
+    rough_wet.inputs[3].default_value = 0.10
 
     bump = n.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.16
-    bump.inputs["Distance"].default_value = 0.03
+    bump.inputs["Strength"].default_value = 0.22
+    bump.inputs["Distance"].default_value = 0.04
+
+    l.new(geom.outputs["Position"], noise_plates.inputs["Vector"])
+    l.new(noise_plates.outputs["Fac"], plate_ramp.inputs["Fac"])
 
     l.new(geom.outputs["Position"], map_rust.inputs["Vector"])
     l.new(map_rust.outputs["Vector"], noise_rust.inputs["Vector"])
@@ -561,12 +615,17 @@ def build_warship_materials():
     l.new(noise_rust.outputs["Fac"], rust_mask.inputs[0])
     l.new(rust_height.outputs["Result"], rust_mask.inputs[1])
     l.new(rust_mask.outputs["Value"], rust_ramp.inputs["Fac"])
+
     l.new(rust_ramp.outputs["Color"], mix_rust.inputs["Factor"])
+    l.new(plate_ramp.outputs["Color"], mix_rust.inputs[6])
 
     l.new(geom.outputs["Pointiness"], edge_ramp.inputs["Fac"])
     l.new(mix_rust.outputs[2], mix_edge.inputs[6])
     l.new(edge_ramp.outputs["Color"], mix_edge.inputs["Factor"])
-    l.new(mix_edge.outputs[2], bsdf.inputs["Base Color"])
+
+    l.new(mix_edge.outputs[2], mix_ao.inputs[6])
+    l.new(ao.outputs["Color"], mix_ao.inputs[7])
+    l.new(mix_ao.outputs[2], bsdf.inputs["Base Color"])
 
     l.new(edge_ramp.outputs["Color"], met_mix.inputs["Value"])
     l.new(met_mix.outputs["Result"], bsdf.inputs["Metallic"])
@@ -584,41 +643,63 @@ def build_warship_materials():
     l.new(noise_rust.outputs["Fac"], bump.inputs["Height"])
     l.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
-    # Anti-skid dark deck
+    # Anti-skid dark steel deck
     deck = bpy.data.materials.new("WarshipDeck")
     deck.use_nodes = True
     bsdf = deck.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.14, 0.15, 0.17, 1.0))
-    set_bsdf(bsdf, "Roughness", 0.72)
-    set_bsdf(bsdf, "Metallic", 0.18)
+    set_bsdf(bsdf, "Base Color", (0.055, 0.062, 0.072, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.68)
+    set_bsdf(bsdf, "Metallic", 0.25)
+
+    # Scorched blast-damaged steel & soot material
+    scorched = bpy.data.materials.new("ScorchedDamageSteel")
+    scorched.use_nodes = True
+    sn, sl = scorched.node_tree.nodes, scorched.node_tree.links
+    sbsdf = sn.get("Principled BSDF")
+    snoise = sn.new("ShaderNodeTexNoise")
+    snoise.inputs["Scale"].default_value = 4.5
+    snoise.inputs["Detail"].default_value = 9.0
+    sramp = sn.new("ShaderNodeValToRGB")
+    sramp.color_ramp.elements[0].position = 0.3
+    sramp.color_ramp.elements[0].color = (0.015, 0.015, 0.016, 1.0)  # Charred soot black
+    sramp.color_ramp.elements[1].position = 0.8
+    sramp.color_ramp.elements[1].color = (0.08, 0.045, 0.025, 1.0)   # Heat-scorched steel
+    sbump = sn.new("ShaderNodeBump")
+    sbump.inputs["Strength"].default_value = 0.45
+    sl.new(snoise.outputs["Fac"], sramp.inputs["Fac"])
+    sl.new(sramp.outputs["Color"], sbsdf.inputs["Base Color"])
+    sl.new(snoise.outputs["Fac"], sbump.inputs["Height"])
+    sl.new(sbump.outputs["Normal"], sbsdf.inputs["Normal"])
+    set_bsdf(sbsdf, "Roughness", 0.82)
+    set_bsdf(sbsdf, "Metallic", 0.55)
 
     # Dark armored waterline / bridge glass / radar panels
     bridge_glass = bpy.data.materials.new("BridgeGlass")
     bridge_glass.use_nodes = True
     bsdf = bridge_glass.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.04, 0.08, 0.11, 1.0))
+    set_bsdf(bsdf, "Base Color", (0.02, 0.035, 0.05, 1.0))
     set_bsdf(bsdf, "Roughness", 0.04)
-    set_bsdf(bsdf, "Metallic", 0.65)
+    set_bsdf(bsdf, "Metallic", 0.72)
     set_bsdf(bsdf, ["Coat Weight", "Clearcoat"], 1.0)
 
     deck_line = bpy.data.materials.new("DeckMarking")
     deck_line.use_nodes = True
     bsdf = deck_line.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.86, 0.84, 0.78, 1.0))
-    set_bsdf(bsdf, "Roughness", 0.68)
+    set_bsdf(bsdf, "Base Color", (0.68, 0.67, 0.63, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.72)
 
     dark_iron = bpy.data.materials.new("WarshipDarkIron")
     dark_iron.use_nodes = True
     bsdf = dark_iron.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.08, 0.085, 0.095, 1.0))
-    set_bsdf(bsdf, "Roughness", 0.42)
-    set_bsdf(bsdf, "Metallic", 0.88)
+    set_bsdf(bsdf, "Base Color", (0.045, 0.050, 0.058, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.40)
+    set_bsdf(bsdf, "Metallic", 0.90)
 
     red_boot = bpy.data.materials.new("HullBootRed")
     red_boot.use_nodes = True
     bsdf = red_boot.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.28, 0.06, 0.05, 1.0))
-    set_bsdf(bsdf, "Roughness", 0.16)  # Always wet near waterline
+    set_bsdf(bsdf, "Base Color", (0.16, 0.035, 0.030, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.14)  # Always wet near waterline
     set_bsdf(bsdf, "Metallic", 0.12)
 
     nav_red = bpy.data.materials.new("NavLightRed")
@@ -626,11 +707,12 @@ def build_warship_materials():
     bsdf = nav_red.node_tree.nodes.get("Principled BSDF")
     set_bsdf(bsdf, "Base Color", (1.0, 0.1, 0.05, 1.0))
     set_bsdf(bsdf, ["Emission Color", "Emission"], (1.0, 0.12, 0.06, 1.0))
-    set_bsdf(bsdf, "Emission Strength", 18.0)
+    set_bsdf(bsdf, "Emission Strength", 14.0)
 
     return {
         "hull": hull,
         "deck": deck,
+        "scorched": scorched,
         "glass": bridge_glass,
         "marking": deck_line,
         "iron": dark_iron,
@@ -651,14 +733,14 @@ def build_ocean_material():
     mix_shader = n.new("ShaderNodeMixShader")
 
     water_bsdf = n.new("ShaderNodeBsdfPrincipled")
-    set_bsdf(water_bsdf, "Base Color", (0.012, 0.052, 0.068, 1.0))
+    set_bsdf(water_bsdf, "Base Color", (0.004, 0.018, 0.028, 1.0))
     set_bsdf(water_bsdf, "IOR", 1.333)
-    set_bsdf(water_bsdf, ["Transmission Weight", "Transmission"], 1.0)
+    set_bsdf(water_bsdf, ["Transmission Weight", "Transmission"], 0.85)
     set_bsdf(water_bsdf, "Roughness", 0.04)
-    set_bsdf(water_bsdf, ["Subsurface Weight", "Subsurface"], 0.18)
-    set_bsdf(water_bsdf, "Subsurface Scale", 0.35)
-    set_bsdf(water_bsdf, ["Coat Weight", "Clearcoat"], 0.6)
-    set_bsdf(water_bsdf, ["Coat Roughness", "Clearcoat Roughness"], 0.025)
+    set_bsdf(water_bsdf, ["Subsurface Weight", "Subsurface"], 0.12)
+    set_bsdf(water_bsdf, "Subsurface Scale", 0.30)
+    set_bsdf(water_bsdf, ["Coat Weight", "Clearcoat"], 0.75)
+    set_bsdf(water_bsdf, ["Coat Roughness", "Clearcoat Roughness"], 0.02)
 
     # Subtle micro-chop ripples
     tc = n.new("ShaderNodeTexCoord")
@@ -667,29 +749,29 @@ def build_ocean_material():
     noise.inputs["Detail"].default_value = 8.0
     noise.inputs["Roughness"].default_value = 0.58
     bump = n.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.16
+    bump.inputs["Strength"].default_value = 0.22
     bump.inputs["Distance"].default_value = 0.08
     l.new(tc.outputs["Object"], noise.inputs["Vector"])
     l.new(noise.outputs["Fac"], bump.inputs["Height"])
     l.new(bump.outputs["Normal"], water_bsdf.inputs["Normal"])
 
-    # Foam shader driven by Ocean Modifier 'foam' layer
+    # Tighter foam shader driven by Ocean Modifier 'foam' layer
     foam_attr = n.new("ShaderNodeAttribute")
     foam_attr.attribute_name = "foam"
     foam_ramp = n.new("ShaderNodeValToRGB")
-    foam_ramp.color_ramp.elements[0].position = 0.18
+    foam_ramp.color_ramp.elements[0].position = 0.38
     foam_ramp.color_ramp.elements[0].color = (0.0, 0.0, 0.0, 1.0)
-    foam_ramp.color_ramp.elements[1].position = 0.55
+    foam_ramp.color_ramp.elements[1].position = 0.78
     foam_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
 
     foam_noise = n.new("ShaderNodeTexNoise")
-    foam_noise.inputs["Scale"].default_value = 26.0
+    foam_noise.inputs["Scale"].default_value = 28.0
     foam_noise.inputs["Detail"].default_value = 6.0
     foam_mul = n.new("ShaderNodeMath")
     foam_mul.operation = "MULTIPLY"
     foam_bsdf = n.new("ShaderNodeBsdfPrincipled")
-    set_bsdf(foam_bsdf, "Base Color", (0.86, 0.89, 0.90, 1.0))
-    set_bsdf(foam_bsdf, "Roughness", 0.52)
+    set_bsdf(foam_bsdf, "Base Color", (0.72, 0.76, 0.78, 1.0))
+    set_bsdf(foam_bsdf, "Roughness", 0.55)
 
     l.new(tc.outputs["Object"], foam_noise.inputs["Vector"])
     l.new(foam_attr.outputs["Fac"], foam_ramp.inputs["Fac"])
@@ -707,11 +789,11 @@ def build_splash_material():
     mat = bpy.data.materials.new("BallisticSeawaterSplash")
     mat.use_nodes = True
     bsdf = mat.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.78, 0.86, 0.88, 1.0))
-    set_bsdf(bsdf, "Roughness", 0.09)
+    set_bsdf(bsdf, "Base Color", (0.58, 0.65, 0.68, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.14)
     set_bsdf(bsdf, "IOR", 1.333)
-    set_bsdf(bsdf, ["Transmission Weight", "Transmission"], 0.62)
-    set_bsdf(bsdf, ["Subsurface Weight", "Subsurface"], 0.55)
+    set_bsdf(bsdf, ["Transmission Weight", "Transmission"], 0.45)
+    set_bsdf(bsdf, ["Subsurface Weight", "Subsurface"], 0.35)
     set_bsdf(bsdf, "Subsurface Scale", 0.45)
     return mat
 
@@ -744,7 +826,7 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
     mod.wind_velocity = 14.0
     mod.use_foam = True
     mod.foam_layer_name = "foam"
-    mod.foam_coverage = 0.16
+    mod.foam_coverage = 0.06
 
     # Animate ocean waves cleanly across 240 frames
     mod.time = 1.0
@@ -760,10 +842,10 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
     skirt_mat = bpy.data.materials.new("OceanHorizonSkirt")
     skirt_mat.use_nodes = True
     bsdf = skirt_mat.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.014, 0.042, 0.062, 1.0))
-    set_bsdf(bsdf, "Roughness", 0.08)
+    set_bsdf(bsdf, "Base Color", (0.005, 0.018, 0.030, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.06)
     set_bsdf(bsdf, "IOR", 1.333)
-    set_bsdf(bsdf, ["Coat Weight", "Clearcoat"], 0.5)
+    set_bsdf(bsdf, ["Coat Weight", "Clearcoat"], 0.6)
 
     bpy.ops.mesh.primitive_plane_add(size=1800.0, location=(0.0, 260.0, -0.55))
     skirt = bpy.context.active_object
@@ -771,7 +853,7 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
     skirt.data.materials.append(skirt_mat)
     link_to_collection(skirt, col)
 
-    # Nishita Physical Sky Texture (low evening sun 4°-6°)
+    # Nishita Physical Sky Texture (moody golden-hour evening dusk, 4°-6° sun)
     scene = bpy.context.scene
     world = bpy.data.worlds.new("GoldenDuskWorld")
     scene.world = world
@@ -783,22 +865,21 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
     sky.sky_type = "NISHITA"
     sky.sun_disc = True
     sky.sun_size = math.radians(1.1)
-    sky.sun_intensity = 1.65
+    sky.sun_intensity = 0.85
     sky.sun_elevation = math.radians(sun_elev_deg)
     sky.sun_rotation = math.radians(118.0)  # Raking warm golden-orange side-back light
     sky.altitude = 12.0
-    sky.air_density = 1.65
-    sky.dust_density = 2.45  # Rich golden-hour evening haze
-    sky.ozone_density = 2.2  # Deep twilight steel-blue upper sky contrast
+    sky.air_density = 1.85
+    sky.dust_density = 1.95
+    sky.ozone_density = 2.8  # Deeper cool steel-blue twilight sky contrast
 
     bg = n.new("ShaderNodeBackground")
-    bg.inputs["Strength"].default_value = 0.85
+    bg.inputs["Strength"].default_value = 0.45
     out = n.new("ShaderNodeOutputWorld")
     l.new(sky.outputs["Color"], bg.inputs["Color"])
     l.new(bg.outputs["Background"], out.inputs["Surface"])
 
-    # Bounded heterogeneous coastal mist volume hugging ocean surface
-    # (Using a giant domain box instead of infinite World volume so Nishita Sun is never extinguished!)
+    # Bounded subtle coastal mist hugging ocean surface (never washes out ships/sky)
     if use_volumetrics:
         mist_mat = bpy.data.materials.new("CoastalMistVolume")
         mist_mat.use_nodes = True
@@ -810,9 +891,9 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
         height_map = mn.new("ShaderNodeMapRange")
         height_map.clamp = True
         height_map.inputs["From Min"].default_value = 0.0
-        height_map.inputs["From Max"].default_value = 28.0
-        height_map.inputs["To Min"].default_value = 0.0036
-        height_map.inputs["To Max"].default_value = 0.0002
+        height_map.inputs["From Max"].default_value = 22.0
+        height_map.inputs["To Min"].default_value = 0.0014
+        height_map.inputs["To Max"].default_value = 0.0
 
         noise = mn.new("ShaderNodeTexNoise")
         noise.inputs["Scale"].default_value = 0.032
@@ -822,13 +903,13 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
         noise_map.inputs["From Min"].default_value = 0.25
         noise_map.inputs["From Max"].default_value = 0.78
         noise_map.inputs["To Min"].default_value = 0.45
-        noise_map.inputs["To Max"].default_value = 1.15
+        noise_map.inputs["To Max"].default_value = 1.10
 
         mul = mn.new("ShaderNodeMath")
         mul.operation = "MULTIPLY"
 
         vol = mn.new("ShaderNodeVolumeScatter")
-        vol.inputs["Color"].default_value = (0.86, 0.78, 0.72, 1.0)
+        vol.inputs["Color"].default_value = (0.72, 0.70, 0.74, 1.0)
         vol.inputs["Anisotropy"].default_value = 0.65
 
         mout = mn.new("ShaderNodeOutputMaterial")
@@ -901,20 +982,75 @@ def build_warship():
     make_cylinder("HelipadCircle", (0.0, -30.5, 4.92), 4.0, 0.06, mats["marking"], verts=28, parent=root, col=col)
     make_cylinder("HelipadInner", (0.0, -30.5, 4.95), 3.6, 0.06, mats["deck"], verts=28, parent=root, col=col)
 
-    # Hangar & Aft Superstructure
+    # Hangar & Aft Superstructure (intact before impact, buckled/scorched after frame 164)
     make_box("AftHangar", (0.0, -17.5, 7.6), (8.2, 12.5, 4.8), mats["hull"], bevel=0.12, parent=root, col=col)
     make_box("HangarDoor", (0.0, -23.85, 7.1), (4.8, 0.25, 3.6), mats["iron"], parent=root, col=col)
-    make_box("AftStack", (0.0, -9.2, 10.6), (5.0, 6.2, 4.8), mats["hull"], bevel=0.15, parent=root, col=col)
-    make_box("StackCap", (0.0, -9.2, 13.1), (3.8, 4.6, 0.6), mats["iron"], parent=root, col=col)
+    aft_stack = make_box("AftStack", (0.0, -9.2, 10.6), (5.0, 6.2, 4.8), mats["hull"], bevel=0.15, parent=root, col=col)
+    stack_cap = make_box("StackCap", (0.0, -9.2, 13.1), (3.8, 4.6, 0.6), mats["scorched"], parent=root, col=col)
+    # Exhaust louver grilles on stack sides
+    for side in (-1, 1):
+        make_box(f"StackLouver_{side}", (side * 2.54, -9.2, 11.4), (0.12, 3.8, 1.5), mats["iron"], parent=root, col=col)
+
+    # Damage animation: aft stack buckles & tilts outward upon bomb impact (frame 164)
+    aft_stack.rotation_euler = (0.0, 0.0, 0.0)
+    aft_stack.keyframe_insert(data_path="rotation_euler", frame=163)
+    aft_stack.rotation_euler = (math.radians(-6.5), math.radians(9.0), math.radians(-5.0))
+    aft_stack.keyframe_insert(data_path="rotation_euler", frame=174)
+    stack_cap.rotation_euler = (0.0, 0.0, 0.0)
+    stack_cap.location = (0.0, -9.2, 13.1)
+    stack_cap.keyframe_insert(data_path="rotation_euler", frame=163)
+    stack_cap.keyframe_insert(data_path="location", frame=163)
+    stack_cap.rotation_euler = (math.radians(-14.0), math.radians(22.0), math.radians(18.0))
+    stack_cap.location = (1.1, -9.6, 12.6)
+    stack_cap.keyframe_insert(data_path="rotation_euler", frame=176)
+    stack_cap.keyframe_insert(data_path="location", frame=176)
+
+    # Scorched blast crater & torn hull plates appearing on midship at impact (frame 164+)
+    crater = make_box("BlastCraterMidship", (0.0, -2.5, 6.2), (12.2, 10.5, 5.2), mats["scorched"], bevel=0.35, parent=root, col=col)
+    keyframe_visibility(crater, [(BOMB_L_IMPACT_FRAME, TOTAL_FRAMES_DEFAULT)])
+    for j, (dx, dy, dz, rx, ry, rz) in enumerate([
+        (-5.6, -1.8, 5.4, 24, -38, 12),
+        (5.4, -3.2, 5.8, -18, 42, -25),
+        (-4.8, -5.0, 7.2, 35, -22, 40),
+        (3.8, -0.5, 8.2, -30, 15, -35),
+        (0.2, -6.4, 9.6, 48, 12, 22),
+    ]):
+        shard = make_box(f"TornHullPlate_{j}", (dx, dy, dz), (1.8, 3.2, 0.18), mats["scorched"],
+                         rotation=(math.radians(rx), math.radians(ry), math.radians(rz)), parent=root, col=col)
+        keyframe_visibility(shard, [(BOMB_L_IMPACT_FRAME, TOTAL_FRAMES_DEFAULT)])
 
     # Forward Deckhouse & Angled Stealth Bridge
     make_box("FwdDeckhouse", (0.0, 7.5, 8.0), (8.4, 18.0, 5.4), mats["hull"], bevel=0.14, parent=root, col=col)
     make_box("BridgeTier", (0.0, 10.8, 11.8), (6.6, 9.2, 3.1), mats["hull"], bevel=0.12, parent=root, col=col)
+    make_box("BridgeRoofRim", (0.0, 10.8, 13.4), (6.9, 9.5, 0.25), mats["iron"], parent=root, col=col)
     make_box("BridgeWindows", (0.0, 14.9, 12.1), (6.0, 1.4, 1.05), mats["glass"], parent=root, col=col)
     make_box("BridgeSideGlassL", (-3.32, 12.6, 12.1), (0.14, 3.6, 1.0), mats["glass"], parent=root, col=col)
     make_box("BridgeSideGlassR", (3.32, 12.6, 12.1), (0.14, 3.6, 1.0), mats["glass"], parent=root, col=col)
+    # Bridge window mullions & side bridge wings
+    for wx in (-2.0, -0.7, 0.7, 2.0):
+        make_box(f"BridgeMullion_{wx}", (wx, 15.62, 12.1), (0.14, 0.14, 1.15), mats["hull"], parent=root, col=col)
+    for side in (-1, 1):
+        make_box(f"BridgeWing_{side}", (side * 4.45, 13.5, 11.4), (2.4, 2.2, 0.35), mats["hull"], parent=root, col=col)
+        make_box(f"BridgeWingRail_{side}", (side * 5.6, 13.5, 12.0), (0.12, 2.2, 0.9), mats["iron"], parent=root, col=col)
 
-    # Phased-array AEGIS radar panels
+    # Hull details: watertight doors, portholes, rub strake & bow anchors
+    for side in (-1, 1):
+        make_box(f"RubStrake_{side}", (side * 5.75, -1.0, 3.2), (0.28, 56.0, 0.32), mats["iron"], parent=root, col=col)
+        make_box(f"DeckRail_{side}", (side * 4.85, -4.0, 5.95), (0.08, 54.0, 0.08), mats["iron"], parent=root, col=col)
+        for ry in range(-28, 22, 6):
+            make_box(f"RailPost_{side}_{ry}", (side * 4.85, ry, 5.65), (0.08, 0.08, 0.72), mats["iron"], parent=root, col=col)
+        for py in range(-18, 16, 4):
+            make_box(f"Porthole_{side}_{py}", (side * 5.82, py, 3.95), (0.12, 0.55, 0.42), mats["glass"], parent=root, col=col)
+        for dy in (-14.0, 2.5, 11.5):
+            make_box(f"WTDoor_{side}_{dy}", (side * 4.24, dy, 6.4), (0.12, 1.05, 2.0), mats["iron"], parent=root, col=col)
+        # Life raft canisters along deckhouse sides
+        for ly in (-11.0, -9.2, -7.4):
+            make_cylinder(f"LifeRaft_{side}_{ly}", (side * 4.55, ly, 6.2), 0.32, 1.15, mats["marking"],
+                          rotation=(math.radians(90), 0.0, 0.0), verts=10, parent=root, col=col)
+        # Bow anchor hawsepipe pocket
+        make_box(f"Anchor_{side}", (side * 2.65, 30.2, 4.9), (0.55, 1.35, 1.55), mats["iron"], parent=root, col=col)
+
+    # Phased-array AEGIS radar panels with frames
     for name, loc, rot in [
         ("RadarFwdL", (-2.6, 15.2, 10.0), (0.0, 0.0, math.radians(-22))),
         ("RadarFwdR", (2.6, 15.2, 10.0), (0.0, 0.0, math.radians(22))),
@@ -923,12 +1059,17 @@ def build_warship():
     ]:
         make_box(name, loc, (2.2, 0.16, 1.8), mats["iron"], rotation=rot, parent=root, col=col)
 
-    # Integrated Stealth Radar Mast (tall crisp shadow caster!)
+    # Integrated Stealth Radar Mast with lattice struts & cross-arms
     make_cylinder("MainMast", (0.0, 7.6, 19.2), 0.75, 12.4, mats["hull"], verts=8, parent=root, col=col)
     make_box("MastYardarm", (0.0, 7.6, 21.8), (6.8, 0.35, 0.32), mats["iron"], parent=root, col=col)
+    make_box("MastYardarmLow", (0.0, 7.6, 18.6), (4.6, 0.28, 0.28), mats["iron"], parent=root, col=col)
     make_box("MastRadarBar", (0.0, 7.6, 24.4), (3.4, 0.45, 0.55), mats["hull"], parent=root, col=col)
     make_cylinder("MastSpire", (0.0, 7.6, 26.8), 0.12, 4.4, mats["iron"], verts=8, parent=root, col=col)
     make_box("MastNavLight", (0.0, 7.6, 29.05), (0.28, 0.28, 0.28), mats["nav_red"], parent=root, col=col)
+    for side in (-1, 1):
+        make_cylinder(f"MastStrut_{side}", (side * 1.4, 7.2, 16.5), 0.14, 7.5, mats["iron"],
+                      rotation=(0.0, math.radians(side * 18), 0.0), verts=8, parent=root, col=col)
+        make_cylinder(f"WhipAnt_{side}", (side * 3.1, 7.6, 24.6), 0.04, 5.6, mats["iron"], verts=6, parent=root, col=col)
 
     # Secondary Aft Mast
     make_cylinder("AftMast", (0.0, -3.5, 15.8), 0.42, 7.5, mats["hull"], verts=8, parent=root, col=col)
@@ -936,12 +1077,13 @@ def build_warship():
 
     # Main 5-inch Naval Gun Turret (forward deck)
     make_box("MainTurret", (0.0, 26.2, 6.8), (2.6, 3.2, 1.85), mats["hull"], bevel=0.14, parent=root, col=col)
+    make_box("TurretMantlet", (0.0, 27.8, 6.95), (1.1, 0.6, 0.75), mats["iron"], parent=root, col=col)
     make_cylinder("MainGunBarrel", (0.0, 30.2, 7.0), 0.16, 6.2, mats["iron"], rotation=(math.radians(85), 0.0, 0.0), parent=root, col=col)
 
     # VLS Missile Cell Hatch Array
     make_box("VLS_Forward", (0.0, 20.6, 5.75), (4.2, 5.2, 0.45), mats["iron"], parent=root, col=col)
 
-    # CIWS & RHIB side boats / life rafts
+    # CIWS & RHIB side boats / Satcom domes
     make_cylinder("CIWS_Dome", (0.0, -13.5, 11.1), 0.72, 1.9, mats["marking"], parent=root, col=col)
     for side in (-1, 1):
         make_box(f"RHIB_{side}", (side * 4.55, -2.5, 6.1), (1.3, 5.4, 0.9), mats["iron"], parent=root, col=col)
@@ -965,8 +1107,8 @@ def build_warship():
     wake_mat = bpy.data.materials.new("ShipWakeFoam")
     wake_mat.use_nodes = True
     bsdf = wake_mat.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.86, 0.90, 0.92, 1.0))
-    set_bsdf(bsdf, "Roughness", 0.55)
+    set_bsdf(bsdf, "Base Color", (0.74, 0.78, 0.80, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.58)
     for side in (-1, 1):
         make_box(
             f"WakeArm_{side}",
@@ -1254,8 +1396,11 @@ def build_tracers_and_sparks():
 # Fireball, Black Oil Smoke, White Steam & Ballistic Water Plumes
 # ---------------------------------------------------------------------------
 
-def build_blackbody_fire_smoke_material(name: str, is_steam: bool = False):
-    """Volumetric OpenVDB-style shader with Blackbody 1200K-4500K core-to-edge temperature."""
+def build_volume_shader(name: str, mode: str = "fire"):
+    """Rock-solid Object-space radial volume shader for Blender 4.2 Cycles.
+    mode: 'fire' (fiery orange-red Blackbody core), 'smoke' (dense charcoal-black oil smoke),
+          or 'steam' (vaporized seawater white-gray mist).
+    """
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     n, l = mat.node_tree.nodes, mat.node_tree.links
@@ -1265,131 +1410,193 @@ def build_blackbody_fire_smoke_material(name: str, is_steam: bool = False):
     pv = n.new("ShaderNodeVolumePrincipled")
 
     tc = n.new("ShaderNodeTexCoord")
-    grad = n.new("ShaderNodeTexGradient")
-    grad.gradient_type = "QUADRATIC_SPHERE"
-    map_g = n.new("ShaderNodeMapping")
-    map_g.inputs["Location"].default_value = (-1.0, -1.0, -1.0)
-    map_g.inputs["Scale"].default_value = (2.0, 2.0, 2.0)
+    # Object space on unit-radius icosphere: length is 0 at center, 1.0 at surface!
+    vec_len = n.new("ShaderNodeVectorMath")
+    vec_len.operation = "LENGTH"
+    radial = n.new("ShaderNodeMapRange")
+    radial.clamp = True
+    radial.inputs["From Min"].default_value = 0.0
+    radial.inputs["From Max"].default_value = 0.96
+    radial.inputs["To Min"].default_value = 1.0
+    radial.inputs["To Max"].default_value = 0.0
 
+    # Turbulent 3D billow noise
     noise = n.new("ShaderNodeTexNoise")
-    noise.inputs["Scale"].default_value = 3.2 if not is_steam else 2.6
+    noise.inputs["Scale"].default_value = 2.6 if mode == "smoke" else 3.2
     noise.inputs["Detail"].default_value = 8.0
     noise.inputs["Roughness"].default_value = 0.68
-    noise.inputs["Distortion"].default_value = 1.25
+    noise.inputs["Distortion"].default_value = 1.45
+
+    noise_map = n.new("ShaderNodeMapRange")
+    noise_map.clamp = True
+    noise_map.inputs["From Min"].default_value = 0.30 if mode == "smoke" else 0.25
+    noise_map.inputs["From Max"].default_value = 0.72
+    noise_map.inputs["To Min"].default_value = 0.0
+    noise_map.inputs["To Max"].default_value = 1.0
 
     mul_dens = n.new("ShaderNodeMath")
     mul_dens.operation = "MULTIPLY"
-    dens_map = n.new("ShaderNodeMapRange")
-    dens_map.clamp = True
-    dens_map.inputs["From Min"].default_value = 0.16
-    dens_map.inputs["From Max"].default_value = 0.68
-    dens_map.inputs["To Min"].default_value = 0.0
-    dens_map.inputs["To Max"].default_value = 3.8 if not is_steam else 2.4
 
-    l.new(tc.outputs["Generated"], map_g.inputs["Vector"])
-    l.new(map_g.outputs["Vector"], grad.inputs["Vector"])
-    l.new(tc.outputs["Object"], noise.inputs["Vector"])
-    l.new(grad.outputs["Fac"], mul_dens.inputs[0])
-    l.new(noise.outputs["Fac"], mul_dens.inputs[1])
-    l.new(mul_dens.outputs["Value"], dens_map.inputs["Value"])
-    l.new(dens_map.outputs["Result"], pv.inputs["Density"])
-
-    if is_steam:
-        pv.inputs["Color"].default_value = (0.88, 0.89, 0.91, 1.0)  # White vaporized seawater steam
+    dens_gain = n.new("ShaderNodeMath")
+    dens_gain.operation = "MULTIPLY"
+    if mode == "smoke":
+        dens_gain.inputs[1].default_value = 5.2   # Heavy opaque black oil smoke
+        pv.inputs["Color"].default_value = (0.018, 0.019, 0.022, 1.0)
+        pv.inputs["Anisotropy"].default_value = 0.22
+        pv.inputs["Blackbody Intensity"].default_value = 0.0
+    elif mode == "steam":
+        dens_gain.inputs[1].default_value = 2.6   # Vaporized seawater white steam
+        pv.inputs["Color"].default_value = (0.76, 0.79, 0.82, 1.0)
         pv.inputs["Anisotropy"].default_value = 0.45
         pv.inputs["Blackbody Intensity"].default_value = 0.0
     else:
-        pv.inputs["Color"].default_value = (0.06, 0.06, 0.065, 1.0)  # Dense billowing black-gray oil smoke
+        dens_gain.inputs[1].default_value = 3.4   # Fiery blast core
+        pv.inputs["Color"].default_value = (0.05, 0.035, 0.03, 1.0)
         pv.inputs["Anisotropy"].default_value = 0.35
 
-        # Blackbody temperature mapping: 1200K deep red edges -> 4500K white-hot core
         temp_map = n.new("ShaderNodeMapRange")
         temp_map.clamp = True
-        temp_map.inputs["From Min"].default_value = 0.22
-        temp_map.inputs["From Max"].default_value = 0.78
-        temp_map.inputs["To Min"].default_value = 1200.0
-        temp_map.inputs["To Max"].default_value = 4500.0
+        temp_map.inputs["From Min"].default_value = 0.08
+        temp_map.inputs["From Max"].default_value = 0.85
+        temp_map.inputs["To Min"].default_value = 1350.0   # Deep red-orange outer flame
+        temp_map.inputs["To Max"].default_value = 3600.0   # Blazing golden-yellow core
 
         em_strength = n.new("ShaderNodeMapRange")
         em_strength.name = "FireEmissionStrength"
         em_strength.clamp = True
-        em_strength.inputs["From Min"].default_value = 0.24
-        em_strength.inputs["From Max"].default_value = 0.72
+        em_strength.inputs["From Min"].default_value = 0.14
+        em_strength.inputs["From Max"].default_value = 0.78
         em_strength.inputs["To Min"].default_value = 0.0
-        em_strength.inputs["To Max"].default_value = 48.0
+        em_strength.inputs["To Max"].default_value = 22.0
 
         l.new(mul_dens.outputs["Value"], temp_map.inputs["Value"])
         l.new(temp_map.outputs["Result"], pv.inputs["Temperature"])
         l.new(mul_dens.outputs["Value"], em_strength.inputs["Value"])
         l.new(em_strength.outputs["Result"], pv.inputs["Blackbody Intensity"])
-        # Keep Blender 4.2 Principled Volume Blackbody Tint glowing strongly
-        if "Emission Strength" in pv.inputs:
-            l.new(em_strength.outputs["Result"], pv.inputs["Emission Strength"])
 
+    l.new(tc.outputs["Object"], vec_len.inputs[0])
+    l.new(vec_len.outputs["Value"], radial.inputs["Value"])
+    l.new(tc.outputs["Object"], noise.inputs["Vector"])
+    l.new(noise.outputs["Fac"], noise_map.inputs["Value"])
+    l.new(radial.outputs["Result"], mul_dens.inputs[0])
+    l.new(noise_map.outputs["Result"], mul_dens.inputs[1])
+    l.new(mul_dens.outputs["Value"], dens_gain.inputs[0])
+    l.new(dens_gain.outputs["Value"], pv.inputs["Density"])
     l.new(pv.outputs["Volume"], out.inputs["Volume"])
     return mat
 
 
+def build_blackbody_fire_smoke_material(name: str, is_steam: bool = False):
+    return build_volume_shader(name, mode="steam" if is_steam else "fire")
+
+
 def build_procedural_explosion_and_splash():
     col = get_or_create_collection("ImpactFX")
-    fire_mat = build_blackbody_fire_smoke_material("ExplosionBlackbodyVDB", is_steam=False)
-    steam_mat = build_blackbody_fire_smoke_material("VaporizedSteamVDB", is_steam=True)
+    fire_mat = build_volume_shader("ExplosionFireVDB", mode="fire")
+    smoke_mat = build_volume_shader("ThickBlackSmokeVDB", mode="smoke")
+    steam_mat = build_volume_shader("VaporizedSteamVDB", mode="steam")
     splash_mat = build_splash_material()
 
-    # Animate fire emission cooling smoothly after initial blinding blast
+    # Debris & burning ember materials
+    debris_mat = bpy.data.materials.new("BrokenSteelDebris")
+    debris_mat.use_nodes = True
+    dbsdf = debris_mat.node_tree.nodes.get("Principled BSDF")
+    set_bsdf(dbsdf, "Base Color", (0.035, 0.038, 0.042, 1.0))
+    set_bsdf(dbsdf, "Roughness", 0.58)
+    set_bsdf(dbsdf, "Metallic", 0.85)
+
+    ember_mat = bpy.data.materials.new("BurningEmber")
+    ember_mat.use_nodes = True
+    ebsdf = ember_mat.node_tree.nodes.get("Principled BSDF")
+    set_bsdf(ebsdf, "Base Color", (1.0, 0.35, 0.04, 1.0))
+    set_bsdf(ebsdf, ["Emission Color", "Emission"], (1.0, 0.38, 0.05, 1.0))
+    set_bsdf(ebsdf, "Emission Strength", 28.0)
+
+    # Animate fire emission cooling smoothly after initial blast
     em_node = fire_mat.node_tree.nodes.get("FireEmissionStrength")
     if em_node:
-        for f, peak in [(163, 0.0), (166, 95.0), (176, 65.0), (195, 28.0), (225, 10.0), (240, 4.5)]:
+        for f, peak in [(163, 0.0), (166, 38.0), (176, 28.0), (192, 18.0), (220, 10.0), (240, 6.0)]:
             em_node.inputs["To Max"].default_value = peak
             em_node.inputs["To Max"].keyframe_insert(data_path="default_value", frame=f)
 
     rng = random.Random(2026)
 
-    # 1. Blinding flash point light illuminating ocean waves, warship deck & coastal mist
-    bpy.ops.object.light_add(type="POINT", location=IMPACT_POS + Vector((0.0, 0.0, 6.5)))
+    # 1. Warm orange blast light (moderated so it never whites out the entire frame!)
+    bpy.ops.object.light_add(type="POINT", location=IMPACT_POS + Vector((0.0, 0.0, 5.5)))
     flash = bpy.context.active_object
     flash.name = "ExplosionFlashLight"
-    flash.data.color = (1.0, 0.62, 0.24)
-    flash.data.shadow_soft_size = 4.5
+    flash.data.color = (1.0, 0.52, 0.16)
+    flash.data.shadow_soft_size = 3.5
     link_to_collection(flash, col)
-    for f, e in [(1, 0.0), (163, 0.0), (165, 2800000.0), (170, 1400000.0), (186, 480000.0), (212, 160000.0), (240, 65000.0)]:
+    for f, e in [(1, 0.0), (163, 0.0), (166, 280000.0), (174, 190000.0), (195, 110000.0), (222, 68000.0), (240, 42000.0)]:
         flash.data.energy = e
         flash.data.keyframe_insert(data_path="energy", frame=f)
 
-    # 2. Billowing multi-puff Blackbody fireball + dense black oil smoke plume
-    for i in range(9):
+    # 2. Fiery orange-red-yellow blast core puffs (anchored right on midship breach)
+    for i in range(7):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.0, location=IMPACT_POS)
-        puff = bpy.context.active_object
-        puff.name = f"FireSmokePuff_{i}"
-        set_smooth(puff)
-        puff.data.materials.append(fire_mat)
-        link_to_collection(puff, col)
+        fire = bpy.context.active_object
+        fire.name = f"FireCorePuff_{i}"
+        set_smooth(fire)
+        fire.data.materials.append(fire_mat)
+        link_to_collection(fire, col)
 
         start_f = BOMB_L_IMPACT_FRAME + i * 2
-        offset = Vector((rng.uniform(-4.5, 4.5), rng.uniform(-5.5, 5.5), rng.uniform(0.0, 3.0)))
-        wind_drift = Vector((rng.uniform(4.5, 11.5), rng.uniform(-2.0, 5.0), rng.uniform(14.0, 31.0)))
+        offset = Vector((rng.uniform(-4.0, 4.0), rng.uniform(-4.5, 4.5), rng.uniform(0.5, 4.2)))
+        drift = Vector((rng.uniform(1.5, 4.8), rng.uniform(-1.5, 2.5), rng.uniform(4.5, 11.5)))
 
-        puff.location = IMPACT_POS + offset
-        puff.scale = (0.6, 0.6, 0.6)
-        puff.keyframe_insert(data_path="location", frame=start_f)
-        puff.keyframe_insert(data_path="scale", frame=start_f)
+        fire.location = IMPACT_POS + offset
+        fire.scale = (0.8, 0.8, 0.8)
+        fire.keyframe_insert(data_path="location", frame=start_f)
+        fire.keyframe_insert(data_path="scale", frame=start_f)
+
+        mid_f = min(240, start_f + 16)
+        fire.location = IMPACT_POS + offset + drift * 0.5
+        s_mid = rng.uniform(4.8, 7.6)
+        fire.scale = (s_mid, s_mid * 0.92, s_mid * 1.15)
+        fire.keyframe_insert(data_path="location", frame=mid_f)
+        fire.keyframe_insert(data_path="scale", frame=mid_f)
+
+        fire.location = IMPACT_POS + offset + drift
+        s_end = rng.uniform(5.8, 9.2)
+        fire.scale = (s_end, s_end, s_end * 1.18)
+        fire.keyframe_insert(data_path="location", frame=240)
+        fire.keyframe_insert(data_path="scale", frame=240)
+        keyframe_visibility(fire, [(start_f, 240)])
+
+    # 3. Towering dense billowing BLACK oil smoke column rising high above the burning ship!
+    for i in range(12):
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.0, location=IMPACT_POS)
+        sm = bpy.context.active_object
+        sm.name = f"BlackSmokePuff_{i}"
+        set_smooth(sm)
+        sm.data.materials.append(smoke_mat)
+        link_to_collection(sm, col)
+
+        start_f = BOMB_L_IMPACT_FRAME + 2 + i * 2
+        offset = Vector((rng.uniform(-5.5, 5.5), rng.uniform(-6.0, 6.0), rng.uniform(2.5, 6.5)))
+        wind_drift = Vector((rng.uniform(4.0, 14.5), rng.uniform(-3.0, 5.0), rng.uniform(12.0, 34.0)))
+
+        sm.location = IMPACT_POS + offset
+        sm.scale = (1.0, 1.0, 1.0)
+        sm.keyframe_insert(data_path="location", frame=start_f)
+        sm.keyframe_insert(data_path="scale", frame=start_f)
 
         mid_f = min(240, start_f + 22)
-        puff.location = IMPACT_POS + offset + wind_drift * 0.45
-        s_mid = rng.uniform(6.5, 11.2)
-        puff.scale = (s_mid, s_mid * 0.92, s_mid * 1.15)
-        puff.keyframe_insert(data_path="location", frame=mid_f)
-        puff.keyframe_insert(data_path="scale", frame=mid_f)
+        sm.location = IMPACT_POS + offset + wind_drift * 0.45
+        s_mid = rng.uniform(5.8, 9.8)
+        sm.scale = (s_mid * 1.15, s_mid, s_mid * 1.1)
+        sm.keyframe_insert(data_path="location", frame=mid_f)
+        sm.keyframe_insert(data_path="scale", frame=mid_f)
 
-        puff.location = IMPACT_POS + offset + wind_drift
-        s_end = rng.uniform(10.5, 17.5)
-        puff.scale = (s_end * 1.15, s_end, s_end * 1.25)
-        puff.keyframe_insert(data_path="location", frame=240)
-        puff.keyframe_insert(data_path="scale", frame=240)
+        sm.location = IMPACT_POS + offset + wind_drift
+        s_end = rng.uniform(9.0, 15.5)
+        sm.scale = (s_end * 1.25, s_end, s_end * 1.18)
+        sm.keyframe_insert(data_path="location", frame=240)
+        sm.keyframe_insert(data_path="scale", frame=240)
+        keyframe_visibility(sm, [(start_f, 240)])
 
-        keyframe_visibility(puff, [(start_f, 240)])
-
-    # 3. Thick white steam clouds from vaporized seawater at waterline
+    # 4. Thick white steam clouds from vaporized seawater at waterline
     for i in range(6):
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.0, location=IMPACT_POS)
         st = bpy.context.active_object
@@ -1399,34 +1606,34 @@ def build_procedural_explosion_and_splash():
         link_to_collection(st, col)
 
         start_f = BOMB_L_IMPACT_FRAME + 3 + i * 3
-        base = Vector((IMPACT_POS.x + rng.uniform(-8.0, 6.0), IMPACT_POS.y + rng.uniform(-6.0, 6.0), 1.8))
+        base = Vector((IMPACT_POS.x + rng.uniform(-9.0, 7.0), IMPACT_POS.y + rng.uniform(-6.5, 6.5), 1.6))
         st.location = base
-        st.scale = (0.8, 0.8, 0.8)
+        st.scale = (0.9, 0.9, 0.9)
         st.keyframe_insert(data_path="location", frame=start_f)
         st.keyframe_insert(data_path="scale", frame=start_f)
 
-        st.location = base + Vector((rng.uniform(-4.0, 12.0), rng.uniform(-4.0, 4.0), rng.uniform(9.0, 20.0)))
-        s_end = rng.uniform(7.5, 13.0)
-        st.scale = (s_end * 1.25, s_end, s_end * 0.95)
+        st.location = base + Vector((rng.uniform(-4.0, 12.0), rng.uniform(-4.0, 4.0), rng.uniform(6.0, 14.0)))
+        s_end = rng.uniform(6.0, 10.5)
+        st.scale = (s_end * 1.25, s_end, s_end * 0.85)
         st.keyframe_insert(data_path="location", frame=240)
         st.keyframe_insert(data_path="scale", frame=240)
         keyframe_visibility(st, [(start_f, 240)])
 
-    # 4. Towering ballistic seawater splash walls & rim-lit droplets
-    for i in range(14):
+    # 5. Towering ballistic seawater splash columns hugging the sides of the warship
+    for i in range(12):
         side = -1 if i % 2 == 0 else 1
-        base_x = side * rng.uniform(5.2, 8.2)
-        base_y = IMPACT_POS.y + rng.uniform(-8.5, 8.5)
-        bpy.ops.mesh.primitive_cone_add(vertices=18, radius1=rng.uniform(2.2, 4.2), radius2=rng.uniform(0.35, 1.1), depth=1.0, location=(base_x, base_y, 0.2))
+        base_x = side * rng.uniform(5.2, 8.6)
+        base_y = IMPACT_POS.y + rng.uniform(-9.0, 9.0)
+        bpy.ops.mesh.primitive_cone_add(vertices=18, radius1=rng.uniform(2.0, 3.8), radius2=rng.uniform(0.35, 0.95), depth=1.0, location=(base_x, base_y, 0.2))
         plume = bpy.context.active_object
         plume.name = f"WaterPlume_{i}"
         set_smooth(plume)
         plume.data.materials.append(splash_mat)
         link_to_collection(plume, col)
 
-        start_f = BOMB_L_IMPACT_FRAME + rng.randint(0, 5)
-        peak_h = rng.uniform(16.0, 32.0)
-        tilt = math.radians(side * rng.uniform(8.0, 24.0))
+        start_f = BOMB_L_IMPACT_FRAME + rng.randint(0, 4)
+        peak_h = rng.uniform(14.0, 27.0)
+        tilt = math.radians(side * rng.uniform(8.0, 22.0))
         plume.rotation_euler = (math.radians(rng.uniform(-10, 10)), tilt, 0.0)
 
         plume.scale = (0.3, 0.3, 0.5)
@@ -1434,38 +1641,54 @@ def build_procedural_explosion_and_splash():
         plume.keyframe_insert(data_path="scale", frame=start_f)
         plume.keyframe_insert(data_path="location", frame=start_f)
 
-        peak_f = min(240, start_f + 26)
+        peak_f = min(240, start_f + 24)
         plume.scale = (1.1, 1.1, peak_h)
-        plume.location = (base_x + side * 2.4, base_y, peak_h * 0.44)
+        plume.location = (base_x + side * 2.2, base_y, peak_h * 0.44)
         plume.keyframe_insert(data_path="scale", frame=peak_f)
         plume.keyframe_insert(data_path="location", frame=peak_f)
 
-        plume.scale = (1.5, 1.5, peak_h * 0.62)
-        plume.location = (base_x + side * 4.5, base_y, peak_h * 0.24)
+        plume.scale = (1.45, 1.45, peak_h * 0.58)
+        plume.location = (base_x + side * 4.2, base_y, peak_h * 0.22)
         plume.keyframe_insert(data_path="scale", frame=240)
         plume.keyframe_insert(data_path="location", frame=240)
         keyframe_visibility(plume, [(start_f, 240)])
 
-    # Secondary water spray droplets catching the sunset rim light
-    for i in range(48):
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=rng.uniform(0.18, 0.55), location=IMPACT_POS)
-        drop = bpy.context.active_object
-        drop.name = f"SprayDrop_{i}"
-        set_smooth(drop)
-        drop.data.materials.append(splash_mat)
-        link_to_collection(drop, col)
-
-        start_f = BOMB_L_IMPACT_FRAME + rng.randint(1, 10)
-        v_launch = Vector((rng.uniform(-18.0, 18.0), rng.uniform(-16.0, 16.0), rng.uniform(16.0, 34.0)))
-        for k in range(0, 76, 8):
+    # 6. Flying broken steel hull debris, bent girders & burning embers blasted outward!
+    for i in range(42):
+        sx = rng.uniform(0.55, 2.2)
+        sy = rng.uniform(0.35, 1.8)
+        sz = rng.uniform(0.08, 0.32)
+        shard = make_box(f"BrokenDebris_{i}", IMPACT_POS, (sx, sy, sz), debris_mat, col=col)
+        start_f = BOMB_L_IMPACT_FRAME + rng.randint(0, 5)
+        v_launch = Vector((rng.uniform(-22.0, 22.0), rng.uniform(-18.0, 18.0), rng.uniform(14.0, 32.0)))
+        spin = Vector((rng.uniform(-6.0, 6.0), rng.uniform(-6.0, 6.0), rng.uniform(-6.0, 6.0)))
+        for k in range(0, 78, 6):
             f = start_f + k
             if f > 240:
                 break
             t = k / float(FPS_DEFAULT)
-            p = IMPACT_POS + Vector((0.0, 0.0, -1.5)) + v_launch * t + Vector((0.0, 0.0, -9.81 * t * t * 0.55))
-            drop.location = p
-            drop.keyframe_insert(data_path="location", frame=f)
-        keyframe_visibility(drop, [(start_f, 240)])
+            p = IMPACT_POS + Vector((0.0, 0.0, 2.0)) + v_launch * t + Vector((0.0, 0.0, -9.81 * t * t * 0.62))
+            shard.location = p
+            shard.rotation_euler = (spin.x * t, spin.y * t, spin.z * t)
+            shard.keyframe_insert(data_path="location", frame=f)
+            shard.keyframe_insert(data_path="rotation_euler", frame=f)
+        keyframe_visibility(shard, [(start_f, 240)])
+
+    # Small hot burning embers streaking out from the fireball
+    for i in range(28):
+        emb = make_box(f"BurningEmber_{i}", IMPACT_POS, (0.22, 0.95, 0.14), ember_mat, col=col)
+        start_f = BOMB_L_IMPACT_FRAME + rng.randint(0, 8)
+        v_launch = Vector((rng.uniform(-26.0, 26.0), rng.uniform(-20.0, 20.0), rng.uniform(12.0, 28.0)))
+        emb.rotation_euler = v_launch.normalized().to_track_quat("Y", "Z").to_euler("XYZ")
+        for k in range(0, 70, 6):
+            f = start_f + k
+            if f > 240:
+                break
+            t = k / float(FPS_DEFAULT)
+            p = IMPACT_POS + Vector((0.0, 0.0, 2.4)) + v_launch * t + Vector((0.0, 0.0, -9.81 * t * t * 0.45))
+            emb.location = p
+            emb.keyframe_insert(data_path="location", frame=f)
+        keyframe_visibility(emb, [(start_f, 240)])
 
 
 def build_mantaflow_fx(vdb_res: int):
@@ -1736,9 +1959,9 @@ def configure_cycles_and_compositor(args):
             break
         except Exception:
             continue
-    scene.view_settings.exposure = -0.15
+    scene.view_settings.exposure = -1.35
 
-    # Compositor Glare (Fog Glow) on afterburners, tracers, sparks & explosion core
+    # Compositor Glare (Fog Glow) on afterburners, tracers, sparks & explosion core only
     scene.use_nodes = True
     tree = scene.node_tree
     tree.nodes.clear()
@@ -1746,9 +1969,9 @@ def configure_cycles_and_compositor(args):
     glare = tree.nodes.new("CompositorNodeGlare")
     glare.glare_type = "FOG_GLOW"
     glare.quality = "HIGH"
-    glare.threshold = 1.4
+    glare.threshold = 3.2
     glare.size = 7
-    glare.mix = -0.35
+    glare.mix = -0.55
     comp = tree.nodes.new("CompositorNodeComposite")
     tree.links.new(rl.outputs["Image"], glare.inputs["Image"])
     tree.links.new(glare.outputs["Image"], comp.inputs["Image"])
