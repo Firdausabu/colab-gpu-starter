@@ -286,75 +286,75 @@ def jet_pose(frame: float):
 # ---------------------------------------------------------------------------
 
 def build_jet_materials():
-    # 1. Realistic matte tactical low-visibility gray aircraft skin (NO brick pattern!)
+    # 1. Iconic F-15EX two-tone tactical blue-gray & slate-gray camouflage (matches reference photo!)
     paint = bpy.data.materials.new("JetTacticalGray")
     paint.use_nodes = True
     n, l = paint.node_tree.nodes, paint.node_tree.links
     bsdf = n.get("Principled BSDF")
     tc = n.new("ShaderNodeTexCoord")
 
-    # Subtle two-tone low-vis tactical slate gray panels using large Voronoi cells
-    vor = n.new("ShaderNodeTexVoronoi")
-    vor.feature = "F1"
-    vor.distance = "MANHATTAN"
-    vor.inputs["Scale"].default_value = 0.85
-    vor.inputs["Randomness"].default_value = 0.08  # Subtle aircraft sheet-metal panels
+    # Organic splinter-blob camouflage mask (Steel Blue over Slate Gray)
+    camo_noise = n.new("ShaderNodeTexNoise")
+    camo_noise.inputs["Scale"].default_value = 0.42
+    camo_noise.inputs["Detail"].default_value = 3.0
+    camo_noise.inputs["Roughness"].default_value = 0.48
+    camo_noise.inputs["Distortion"].default_value = 0.65
 
-    panel_ramp = n.new("ShaderNodeValToRGB")
-    panel_ramp.color_ramp.elements[0].position = 0.15
-    panel_ramp.color_ramp.elements[0].color = (0.14, 0.16, 0.19, 1.0)  # Dark low-vis slate gray
-    panel_ramp.color_ramp.elements[1].position = 0.85
-    panel_ramp.color_ramp.elements[1].color = (0.21, 0.23, 0.26, 1.0)  # Mid tactical gray
+    camo_ramp = n.new("ShaderNodeValToRGB")
+    camo_ramp.color_ramp.elements[0].position = 0.47
+    camo_ramp.color_ramp.elements[0].color = (0.175, 0.200, 0.228, 1.0)   # Cool medium slate gray
+    camo_ramp.color_ramp.elements[1].position = 0.515
+    camo_ramp.color_ramp.elements[1].color = (0.052, 0.128, 0.192, 1.0)   # Deep tactical steel-blue
 
-    # Fine airflow oil streaks along fuselage length (Y)
+    # Fine airflow oil/soot streaks along fuselage length (Y)
     mapping_streak = n.new("ShaderNodeMapping")
-    mapping_streak.inputs["Scale"].default_value = (4.5, 0.45, 4.5)
+    mapping_streak.inputs["Scale"].default_value = (4.8, 0.45, 4.8)
     noise_streak = n.new("ShaderNodeTexNoise")
-    noise_streak.inputs["Scale"].default_value = 3.8
+    noise_streak.inputs["Scale"].default_value = 4.2
     noise_streak.inputs["Detail"].default_value = 8.0
     noise_streak.inputs["Roughness"].default_value = 0.65
 
     streak_ramp = n.new("ShaderNodeValToRGB")
-    streak_ramp.color_ramp.elements[0].position = 0.35
-    streak_ramp.color_ramp.elements[0].color = (0.72, 0.72, 0.74, 1.0)
-    streak_ramp.color_ramp.elements[1].position = 0.78
+    streak_ramp.color_ramp.elements[0].position = 0.34
+    streak_ramp.color_ramp.elements[0].color = (0.76, 0.77, 0.79, 1.0)
+    streak_ramp.color_ramp.elements[1].position = 0.76
     streak_ramp.color_ramp.elements[1].color = (1.0, 1.0, 1.0, 1.0)
 
     # Ambient occlusion grime in seams, pylons & intake corners
     ao = n.new("ShaderNodeAmbientOcclusion")
     ao.samples = 8
-    ao.inputs["Distance"].default_value = 0.8
+    ao.inputs["Distance"].default_value = 0.9
 
     mix_streak = n.new("ShaderNodeMix")
     mix_streak.data_type = "RGBA"
     mix_streak.blend_type = "MULTIPLY"
-    mix_streak.inputs["Factor"].default_value = 0.65
+    mix_streak.inputs["Factor"].default_value = 0.58
 
     mix_ao = n.new("ShaderNodeMix")
     mix_ao.data_type = "RGBA"
     mix_ao.blend_type = "MULTIPLY"
-    mix_ao.inputs["Factor"].default_value = 0.55
+    mix_ao.inputs["Factor"].default_value = 0.52
 
-    # Roughness variation (0.42 - 0.56)
+    # Roughness variation (0.42 - 0.54)
     noise_rough = n.new("ShaderNodeTexNoise")
-    noise_rough.inputs["Scale"].default_value = 6.5
+    noise_rough.inputs["Scale"].default_value = 7.0
     noise_rough.inputs["Detail"].default_value = 7.0
     map_rough = n.new("ShaderNodeMapRange")
     map_rough.inputs["From Min"].default_value = 0.25
     map_rough.inputs["From Max"].default_value = 0.78
-    map_rough.inputs["To Min"].default_value = 0.42
-    map_rough.inputs["To Max"].default_value = 0.56
+    map_rough.inputs["To Min"].default_value = 0.40
+    map_rough.inputs["To Max"].default_value = 0.54
 
     bump = n.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.06
+    bump.inputs["Strength"].default_value = 0.055
     bump.inputs["Distance"].default_value = 0.008
 
-    l.new(tc.outputs["Object"], vor.inputs["Vector"])
-    l.new(vor.outputs["Color"], panel_ramp.inputs["Fac"])
+    l.new(tc.outputs["Object"], camo_noise.inputs["Vector"])
+    l.new(camo_noise.outputs["Fac"], camo_ramp.inputs["Fac"])
     l.new(tc.outputs["Object"], mapping_streak.inputs["Vector"])
     l.new(mapping_streak.outputs["Vector"], noise_streak.inputs["Vector"])
     l.new(noise_streak.outputs["Fac"], streak_ramp.inputs["Fac"])
-    l.new(panel_ramp.outputs["Color"], mix_streak.inputs[6])
+    l.new(camo_ramp.outputs["Color"], mix_streak.inputs[6])
     l.new(streak_ramp.outputs["Color"], mix_streak.inputs[7])
     l.new(mix_streak.outputs[2], mix_ao.inputs[6])
     l.new(ao.outputs["Color"], mix_ao.inputs[7])
@@ -366,9 +366,25 @@ def build_jet_materials():
 
     l.new(noise_streak.outputs["Fac"], bump.inputs["Height"])
     l.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
-    set_bsdf(bsdf, "Metallic", 0.32)
-    set_bsdf(bsdf, ["Coat Weight", "Clearcoat"], 0.12)
-    set_bsdf(bsdf, ["Coat Roughness", "Clearcoat Roughness"], 0.35)
+    set_bsdf(bsdf, "Metallic", 0.26)
+    set_bsdf(bsdf, ["Coat Weight", "Clearcoat"], 0.14)
+    set_bsdf(bsdf, ["Coat Roughness", "Clearcoat Roughness"], 0.34)
+
+    # Solid slate gray for drop tanks / radome / tail booms
+    slate_gray = bpy.data.materials.new("JetSlateGray")
+    slate_gray.use_nodes = True
+    sbsdf = slate_gray.node_tree.nodes.get("Principled BSDF")
+    set_bsdf(sbsdf, "Base Color", (0.155, 0.175, 0.200, 1.0))
+    set_bsdf(sbsdf, "Roughness", 0.46)
+    set_bsdf(sbsdf, "Metallic", 0.24)
+
+    # Deep blue-gray for nose radome tip matching reference F-15EX
+    radome_blue = bpy.data.materials.new("JetRadomeBlue")
+    radome_blue.use_nodes = True
+    rbsdf = radome_blue.node_tree.nodes.get("Principled BSDF")
+    set_bsdf(rbsdf, "Base Color", (0.048, 0.122, 0.185, 1.0))
+    set_bsdf(rbsdf, "Roughness", 0.48)
+    set_bsdf(rbsdf, "Metallic", 0.18)
 
     # 2. Scorched titanium exhaust nozzles (Roughness 0.25-0.35, Metallic 0.95, iridescent heat tint)
     titanium = bpy.data.materials.new("ScorchedTitanium")
@@ -384,17 +400,17 @@ def build_jet_materials():
     ramp = n.new("ShaderNodeValToRGB")
     elems = ramp.color_ramp.elements
     elems[0].position = 0.05
-    elems[0].color = (0.14, 0.12, 0.11, 1.0)  # Scorched gunmetal
+    elems[0].color = (0.11, 0.10, 0.095, 1.0)  # Scorched gunmetal
     elems[1].position = 0.92
-    elems[1].color = (0.28, 0.42, 0.72, 1.0)  # Heat-blued titanium edge
+    elems[1].color = (0.26, 0.40, 0.68, 1.0)   # Heat-blued titanium edge
     e_mid1 = ramp.color_ramp.elements.new(0.42)
-    e_mid1.color = (0.58, 0.36, 0.20, 1.0)    # Straw bronze heat tint
+    e_mid1.color = (0.54, 0.34, 0.18, 1.0)     # Straw bronze heat tint
     e_mid2 = ramp.color_ramp.elements.new(0.70)
-    e_mid2.color = (0.48, 0.26, 0.56, 1.0)    # Violet iridescent band
+    e_mid2.color = (0.44, 0.24, 0.52, 1.0)     # Violet iridescent band
 
     r_rough = n.new("ShaderNodeMapRange")
-    r_rough.inputs["To Min"].default_value = 0.25
-    r_rough.inputs["To Max"].default_value = 0.35
+    r_rough.inputs["To Min"].default_value = 0.24
+    r_rough.inputs["To Max"].default_value = 0.34
 
     l.new(lw.outputs["Facing"], ramp.inputs["Fac"])
     l.new(ramp.outputs["Color"], bsdf.inputs["Base Color"])
@@ -402,30 +418,51 @@ def build_jet_materials():
     l.new(r_rough.outputs["Result"], bsdf.inputs["Roughness"])
     set_bsdf(bsdf, "Metallic", 0.95)
 
-    # 3. Canopy glass with gold-tinted anti-reflective coating (Transmission 0.9, IOR 1.5, Roughness 0.02)
-    canopy = bpy.data.materials.new("CanopyGoldGlass")
+    # 3. Clear smoked bubble canopy glass (see pilots inside!) with subtle anti-reflective glint
+    canopy = bpy.data.materials.new("CanopyClearGlass")
     canopy.use_nodes = True
     bsdf = canopy.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.94, 0.72, 0.24, 1.0))
-    set_bsdf(bsdf, ["Transmission Weight", "Transmission"], 0.90)
+    set_bsdf(bsdf, "Base Color", (0.78, 0.84, 0.90, 1.0))
+    set_bsdf(bsdf, ["Transmission Weight", "Transmission"], 0.88)
     set_bsdf(bsdf, "IOR", 1.50)
     set_bsdf(bsdf, "Roughness", 0.02)
-    set_bsdf(bsdf, "Metallic", 0.22)
+    set_bsdf(bsdf, "Metallic", 0.08)
     set_bsdf(bsdf, ["Coat Weight", "Clearcoat"], 1.0)
     set_bsdf(bsdf, ["Coat Roughness", "Clearcoat Roughness"], 0.015)
 
-    # 4. Dark trim / ordnance steel
+    # 4. Dark trim / canopy bow frame / cockpit tub / missile / nav materials
     dark_trim = bpy.data.materials.new("JetDarkTrim")
     dark_trim.use_nodes = True
     bsdf = dark_trim.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.09, 0.10, 0.11, 1.0))
-    set_bsdf(bsdf, "Roughness", 0.42)
-    set_bsdf(bsdf, "Metallic", 0.65)
+    set_bsdf(bsdf, "Base Color", (0.045, 0.050, 0.058, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.38)
+    set_bsdf(bsdf, "Metallic", 0.55)
+
+    missile_white = bpy.data.materials.new("MissileWhite")
+    missile_white.use_nodes = True
+    bsdf = missile_white.node_tree.nodes.get("Principled BSDF")
+    set_bsdf(bsdf, "Base Color", (0.68, 0.71, 0.74, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.36)
+    set_bsdf(bsdf, "Metallic", 0.15)
+
+    helmet_red = bpy.data.materials.new("HelmetAccentRed")
+    helmet_red.use_nodes = True
+    bsdf = helmet_red.node_tree.nodes.get("Principled BSDF")
+    set_bsdf(bsdf, "Base Color", (0.58, 0.06, 0.05, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.25)
+    set_bsdf(bsdf, "Metallic", 0.25)
+
+    nav_white = bpy.data.materials.new("WingtipNavLight")
+    nav_white.use_nodes = True
+    bsdf = nav_white.node_tree.nodes.get("Principled BSDF")
+    set_bsdf(bsdf, "Base Color", (0.95, 0.98, 1.0, 1.0))
+    set_bsdf(bsdf, ["Emission Color", "Emission"], (0.95, 0.98, 1.0, 1.0))
+    set_bsdf(bsdf, "Emission Strength", 18.0)
 
     olive_bomb = bpy.data.materials.new("OrdnanceOlive")
     olive_bomb.use_nodes = True
     bsdf = olive_bomb.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.16, 0.19, 0.13, 1.0))
+    set_bsdf(bsdf, "Base Color", (0.14, 0.17, 0.12, 1.0))
     set_bsdf(bsdf, "Roughness", 0.46)
     set_bsdf(bsdf, "Metallic", 0.35)
 
@@ -838,16 +875,16 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
             for kp in fc.keyframe_points:
                 kp.interpolation = "LINEAR"
 
-    # Outer dark sea skirt so camera horizon never exposes void
+    # Outer dark sea skirt so camera horizon never exposes a dark cutoff gap
     skirt_mat = bpy.data.materials.new("OceanHorizonSkirt")
     skirt_mat.use_nodes = True
     bsdf = skirt_mat.node_tree.nodes.get("Principled BSDF")
-    set_bsdf(bsdf, "Base Color", (0.005, 0.018, 0.030, 1.0))
-    set_bsdf(bsdf, "Roughness", 0.06)
+    set_bsdf(bsdf, "Base Color", (0.010, 0.028, 0.044, 1.0))
+    set_bsdf(bsdf, "Roughness", 0.14)
     set_bsdf(bsdf, "IOR", 1.333)
-    set_bsdf(bsdf, ["Coat Weight", "Clearcoat"], 0.6)
+    set_bsdf(bsdf, ["Coat Weight", "Clearcoat"], 0.45)
 
-    bpy.ops.mesh.primitive_plane_add(size=1800.0, location=(0.0, 260.0, -0.55))
+    bpy.ops.mesh.primitive_plane_add(size=4200.0, location=(0.0, 260.0, -0.55))
     skirt = bpy.context.active_object
     skirt.name = "OceanHorizonSkirt"
     skirt.data.materials.append(skirt_mat)
@@ -879,7 +916,7 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
     l.new(sky.outputs["Color"], bg.inputs["Color"])
     l.new(bg.outputs["Background"], out.inputs["Surface"])
 
-    # Bounded subtle coastal mist hugging ocean surface (never washes out ships/sky)
+    # Bounded subtle coastal mist hugging ocean surface with smooth radial edge fade
     if use_volumetrics:
         mist_mat = bpy.data.materials.new("CoastalMistVolume")
         mist_mat.use_nodes = True
@@ -891,9 +928,19 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
         height_map = mn.new("ShaderNodeMapRange")
         height_map.clamp = True
         height_map.inputs["From Min"].default_value = 0.0
-        height_map.inputs["From Max"].default_value = 22.0
-        height_map.inputs["To Min"].default_value = 0.0014
+        height_map.inputs["From Max"].default_value = 18.0
+        height_map.inputs["To Min"].default_value = 0.0011
         height_map.inputs["To Max"].default_value = 0.0
+
+        tc_m = mn.new("ShaderNodeTexCoord")
+        obj_len = mn.new("ShaderNodeVectorMath")
+        obj_len.operation = "LENGTH"
+        edge_fade = mn.new("ShaderNodeMapRange")
+        edge_fade.clamp = True
+        edge_fade.inputs["From Min"].default_value = 0.35
+        edge_fade.inputs["From Max"].default_value = 0.50
+        edge_fade.inputs["To Min"].default_value = 1.0
+        edge_fade.inputs["To Max"].default_value = 0.0
 
         noise = mn.new("ShaderNodeTexNoise")
         noise.inputs["Scale"].default_value = 0.032
@@ -907,6 +954,8 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
 
         mul = mn.new("ShaderNodeMath")
         mul.operation = "MULTIPLY"
+        mul2 = mn.new("ShaderNodeMath")
+        mul2.operation = "MULTIPLY"
 
         vol = mn.new("ShaderNodeVolumeScatter")
         vol.inputs["Color"].default_value = (0.72, 0.70, 0.74, 1.0)
@@ -915,17 +964,21 @@ def build_ocean_and_atmosphere(ocean_res: int, sun_elev_deg: float, use_volumetr
         mout = mn.new("ShaderNodeOutputMaterial")
         ml.new(geom.outputs["Position"], sep.inputs["Vector"])
         ml.new(sep.outputs["Z"], height_map.inputs["Value"])
+        ml.new(tc_m.outputs["Object"], obj_len.inputs[0])
+        ml.new(obj_len.outputs["Value"], edge_fade.inputs["Value"])
         ml.new(geom.outputs["Position"], noise.inputs["Vector"])
         ml.new(noise.outputs["Fac"], noise_map.inputs["Value"])
         ml.new(height_map.outputs["Result"], mul.inputs[0])
         ml.new(noise_map.outputs["Result"], mul.inputs[1])
-        ml.new(mul.outputs["Value"], vol.inputs["Density"])
+        ml.new(mul.outputs["Value"], mul2.inputs[0])
+        ml.new(edge_fade.outputs["Result"], mul2.inputs[1])
+        ml.new(mul2.outputs["Value"], vol.inputs["Density"])
         ml.new(vol.outputs["Volume"], mout.inputs["Volume"])
 
-        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 55.0, 14.0))
+        bpy.ops.mesh.primitive_cube_add(size=1.0, location=(0.0, 55.0, 11.0))
         mist_box = bpy.context.active_object
         mist_box.name = "CoastalMistDomain"
-        mist_box.scale = (360.0, 420.0, 38.0)
+        mist_box.scale = (440.0, 480.0, 28.0)
         mist_box.data.materials.append(mist_mat)
         link_to_collection(mist_box, col)
 
@@ -1127,104 +1180,286 @@ def build_warship():
 # Hero Asset 2: Twin-Engine Supersonic Tactical Fighter Jet
 # ---------------------------------------------------------------------------
 
+def make_loft_ring(verts, y, pts_xz):
+    for x, z in pts_xz:
+        verts.append((x, y, z))
+
+
+def loft_closed_profile(name: str, stations, mat, parent, col, smooth=True):
+    """stations: list of (y, [(x, z), ...]) all with equal ring vertex count."""
+    verts, faces = [], []
+    n_ring = len(stations[0][1])
+    for y, pts in stations:
+        make_loft_ring(verts, y, pts)
+    for i in range(len(stations) - 1):
+        a = i * n_ring
+        b = (i + 1) * n_ring
+        for k in range(n_ring):
+            kn = (k + 1) % n_ring
+            faces.append((a + k, b + k, b + kn, a + kn))
+    # Cap front & back
+    faces.append(tuple(range(n_ring - 1, -1, -1)))
+    last = (len(stations) - 1) * n_ring
+    faces.append(tuple(range(last, last + n_ring)))
+    return make_mesh_from_verts(name, verts, faces, mat=mat, parent=parent, col=col, smooth=smooth)
+
+
+def build_drop_tank(name: str, loc, mat, dark_mat, parent, col):
+    """Sculpted aerodynamic external wing fuel tank with cruciform tail fins."""
+    tank = bpy.data.objects.new(name, None)
+    col.objects.link(tank)
+    tank.location = loc
+    tank.parent = parent
+
+    stations = []
+    segs = 14
+    for y, r in [
+        (2.35, 0.03), (1.85, 0.16), (1.05, 0.27), (0.0, 0.30),
+        (-1.05, 0.27), (-1.85, 0.18), (-2.35, 0.04),
+    ]:
+        pts = [(math.cos(2 * math.pi * i / segs) * r, math.sin(2 * math.pi * i / segs) * r) for i in range(segs)]
+        stations.append((y, pts))
+    loft_closed_profile(f"{name}_Body", stations, mat, tank, col, smooth=True)
+    for ang in (45, 135):
+        make_box(f"{name}_Fin_{ang}", (0.0, -1.95, 0.0), (0.58, 0.45, 0.025), dark_mat,
+                 rotation=(0.0, math.radians(ang), 0.0), parent=tank, col=col)
+
+
+def build_amraam_missile(name: str, loc, mats, parent, col):
+    """White AIM-120 AMRAAM air-to-air missile with clipped cruciform fins."""
+    m = bpy.data.objects.new(name, None)
+    col.objects.link(m)
+    m.location = loc
+    m.parent = parent
+    make_cylinder(f"{name}_Body", (0.0, 0.0, 0.0), 0.075, 2.55, mats["missile"],
+                  rotation=(math.radians(90), 0.0, 0.0), verts=12, parent=m, col=col)
+    bpy.ops.mesh.primitive_cone_add(vertices=12, radius1=0.075, radius2=0.008, depth=0.45,
+                                    location=(0.0, 1.50, 0.0), rotation=(math.radians(-90), 0.0, 0.0))
+    nose = bpy.context.active_object
+    nose.name = f"{name}_Nose"
+    set_smooth(nose)
+    nose.data.materials.append(mats["missile"])
+    nose.parent = m
+    link_to_collection(nose, col)
+    make_cylinder(f"{name}_Band1", (0.0, 0.85, 0.0), 0.079, 0.07, mats["yellow"],
+                  rotation=(math.radians(90), 0.0, 0.0), verts=12, parent=m, col=col)
+    make_cylinder(f"{name}_Band2", (0.0, -0.35, 0.0), 0.079, 0.09, mats["dark"],
+                  rotation=(math.radians(90), 0.0, 0.0), verts=12, parent=m, col=col)
+    for ang in (45, 135):
+        make_box(f"{name}_MidFin_{ang}", (0.0, 0.08, 0.0), (0.36, 0.28, 0.02), mats["dark"],
+                 rotation=(0.0, math.radians(ang), 0.0), parent=m, col=col)
+        make_box(f"{name}_TailFin_{ang}", (0.0, -1.12, 0.0), (0.38, 0.30, 0.02), mats["dark"],
+                 rotation=(0.0, math.radians(ang), 0.0), parent=m, col=col)
+
+
 def build_fighter_jet():
+    """Detailed F-15EX / F-15E Strike Eagle matching reference photo (two-tone blue-gray camo,
+    tandem bubble canopy + pilots, angled intakes, CFTs, drop tanks, AMRAAMs, straight twin tails,
+    feathered scorched titanium nozzles, and right wing-root 20mm Vulcan cannon)."""
     col = get_or_create_collection("FighterJet")
     mats = build_jet_materials()
 
     root = bpy.data.objects.new("JetRoot", None)
     col.objects.link(root)
 
-    # Main blended fuselage (sleek diamond-chine supersonic profile facing +Y)
+    # 1. Curved ogive radome nose (deep tactical blue-gray matching reference F-15EX)
+    radome_stations = []
+    segs = 16
+    for y, rx, rz, zc in [
+        (7.95, 0.03, 0.03, -0.10),
+        (7.35, 0.24, 0.20, -0.09),
+        (6.45, 0.45, 0.38, -0.06),
+        (5.45, 0.62, 0.50, -0.02),
+        (4.55, 0.72, 0.56, 0.02),
+    ]:
+        pts = [(math.cos(2 * math.pi * i / segs) * rx, zc + math.sin(2 * math.pi * i / segs) * rz) for i in range(segs)]
+        radome_stations.append((y, pts))
+    loft_closed_profile("JetRadome", radome_stations, mats["radome"], root, col, smooth=True)
+
+    # Nose probes / dorsal anti-coll & AOA blade antennas
+    make_cylinder("NosePitot", (0.0, 8.15, -0.10), 0.015, 0.55, mats["dark"],
+                  rotation=(math.radians(90), 0.0, 0.0), verts=8, parent=root, col=col)
+    for ax, ay, az in [(0.0, 5.15, -0.52), (-0.34, 4.95, -0.45), (0.34, 4.95, -0.45), (0.0, 0.15, 0.78)]:
+        make_box(f"Antenna_{ax}_{ay}", (ax, ay, az), (0.03, 0.22, 0.24), mats["dark"], parent=root, col=col)
+
+    # 2. Wide blended lifting-body fuselage + twin rounded engine tunnels
+    def fuse_ring(hw, spine_h, bell_h, eng_h):
+        return [
+            (-hw, -0.10), (-hw * 0.92, eng_h * 0.55), (-0.75, eng_h),
+            (0.0, spine_h),
+            (0.75, eng_h), (hw * 0.92, eng_h * 0.55), (hw, -0.10),
+            (hw * 0.85, -bell_h), (0.65, -bell_h * 1.05), (0.0, -bell_h * 0.92),
+            (-0.65, -bell_h * 1.05), (-hw * 0.85, -bell_h),
+        ]
+
     fuse_stations = [
-        (7.4,  0.06, 0.05, -0.02),  # Nose pitot cone
-        (5.4,  0.58, 0.42, -0.05),  # Radome
-        (3.2,  1.05, 0.62, 0.0),    # Cockpit fwd
-        (0.5,  1.45, 0.66, 0.02),   # Mid blended intakes
-        (-3.2, 1.68, 0.64, 0.0),    # Rear engine bays
-        (-5.8, 1.48, 0.54, 0.02),   # Aft tail taper
+        (4.65,  fuse_ring(0.74, 0.54, 0.44, 0.42)),
+        (3.45,  fuse_ring(0.95, 0.58, 0.48, 0.50)),
+        (1.65,  fuse_ring(1.42, 0.68, 0.48, 0.56)),
+        (-0.85, fuse_ring(1.68, 0.66, 0.46, 0.64)),
+        (-3.65, fuse_ring(1.74, 0.56, 0.44, 0.68)),
+        (-5.75, fuse_ring(1.52, 0.42, 0.36, 0.58)),
     ]
-    verts, faces = [], []
-    for y, hw, hh, zc in fuse_stations:
-        verts.extend([
-            (-hw, y, zc), (0.0, y, zc + hh), (hw, y, zc), (0.0, y, zc - hh * 0.72),
-        ])
-    for i in range(len(fuse_stations) - 1):
-        a, b = i * 4, (i + 1) * 4
-        for k in range(4):
-            kn = (k + 1) % 4
-            faces.append((a + k, b + k, b + kn, a + kn))
-    faces.append((0, 3, 2, 1))
-    faces.append((20, 21, 22, 23))
-    make_mesh_from_verts("JetFuselage", verts, faces, mat=mats["paint"], parent=root, col=col, smooth=True)
+    loft_closed_profile("JetFuselage", fuse_stations, mats["paint"], root, col, smooth=True)
 
-    # Gold-tinted stealth bubble canopy
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=1.0, location=(0.0, 2.35, 0.66))
-    canopy = bpy.context.active_object
-    canopy.name = "JetCanopy"
-    canopy.scale = (0.58, 2.05, 0.50)
-    set_smooth(canopy)
-    canopy.data.materials.append(mats["canopy"])
-    canopy.parent = root
-    link_to_collection(canopy, col)
-
-    # Swept diamond main wings
+    # Spine engine tunnel fairings (distinct rounded twin-engine humps behind canopy)
     for side in (-1, 1):
-        w_verts = [
-            (side * 1.15, 2.0, 0.06), (side * 1.15, -3.6, 0.04),
-            (side * 5.65, -2.55, -0.06), (side * 5.65, -3.85, -0.06),
-            (side * 1.15, 2.0, -0.14), (side * 1.15, -3.6, -0.12),
-            (side * 5.65, -2.55, -0.14), (side * 5.65, -3.85, -0.14),
+        make_cylinder(f"EngineHump_{side}", (side * 0.72, -3.15, 0.32), 0.58, 5.2, mats["paint"],
+                      rotation=(math.radians(90), 0.0, 0.0), verts=16, parent=root, col=col)
+        # Bare gunmetal/titanium thermal deck right ahead of nozzle
+        make_cylinder(f"ThermalShroud_{side}", (side * 0.72, -5.55, 0.08), 0.56, 1.15, mats["titanium"],
+                      rotation=(math.radians(90), 0.0, 0.0), verts=16, parent=root, col=col)
+
+    # 3. Recessed Tandem Cockpit Tub + 2 Ejection Seats + 2 Pilot Helmets
+    make_box("CockpitTub", (0.0, 2.55, 0.42), (0.86, 3.1, 0.28), mats["dark"], parent=root, col=col)
+    for i, (py, pz, hmat) in enumerate([(3.15, 0.78, mats["slate"]), (1.92, 0.88, mats["helmet_red"])]):
+        # Ejection seat headrest & shoulder frame
+        make_box(f"EjectSeat_{i}", (0.0, py - 0.16, pz - 0.08), (0.36, 0.20, 0.46), mats["dark"], parent=root, col=col)
+        # Pilot helmet
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10, radius=0.145, location=(0.0, py, pz))
+        hlm = bpy.context.active_object
+        hlm.name = f"PilotHelmet_{i}"
+        set_smooth(hlm)
+        hlm.data.materials.append(hmat)
+        hlm.parent = root
+        link_to_collection(hlm, col)
+
+    # Low-profile sculpted tandem bubble canopy (clear smoked glass so pilots read inside!)
+    can_stations = []
+    csegs = 14
+    for y, rx, rz, zb in [
+        (4.25, 0.08, 0.06, 0.50),
+        (3.55, 0.46, 0.44, 0.46),
+        (2.55, 0.54, 0.62, 0.48),
+        (1.35, 0.50, 0.56, 0.52),
+        (0.25, 0.26, 0.24, 0.58),
+    ]:
+        pts = [(math.cos(math.pi * i / (csegs - 1)) * rx, zb + math.sin(math.pi * i / (csegs - 1)) * rz) for i in range(csegs)]
+        can_stations.append((y, pts))
+    loft_closed_profile("JetCanopy", can_stations, mats["canopy"], root, col, smooth=True)
+
+    # Dark structural canopy bow frame arch & sill rails
+    bpy.ops.mesh.primitive_torus_add(major_radius=0.51, minor_radius=0.04, location=(0.0, 3.22, 0.52),
+                                     rotation=(math.radians(82), 0.0, 0.0))
+    bow = bpy.context.active_object
+    bow.name = "CanopyBowFrame"
+    bow.scale = (1.02, 1.0, 1.0)
+    bow.data.materials.append(mats["dark"])
+    bow.parent = root
+    link_to_collection(bow, col)
+    make_box("CanopySpineFrame", (0.0, 0.35, 0.72), (0.28, 0.95, 0.16), mats["dark"], parent=root, col=col)
+
+    # 4. Iconic F-15 Elements (Left & Right Symmetrical)
+    for side in (-1, 1):
+        # High-mounted cropped-delta airfoil wing (tapered thickness, crisp swept edges!)
+        w_stations = [
+            (side * 1.18, [(2.35, 0.26), (1.15, 0.42), (-2.65, 0.22), (-3.75, 0.08), (-3.75, -0.02), (-1.2, -0.08), (1.45, -0.02)]),
+            (side * 3.15, [(0.35, 0.16), (-0.75, 0.24), (-3.15, 0.12), (-3.85, 0.02), (-3.85, -0.04), (-1.2, -0.06), (0.15, -0.02)]),
+            (side * 5.38, [(-2.35, 0.05), (-2.95, 0.09), (-3.92, 0.02), (-4.05, -0.02), (-4.05, -0.05), (-2.95, -0.05), (-2.35, -0.02)]),
         ]
-        w_faces = [
-            (0, 1, 3, 2), (4, 6, 7, 5), (0, 2, 6, 4),
-            (1, 5, 7, 3), (2, 3, 7, 6), (0, 4, 5, 1),
+        verts, faces = [], []
+        nr = len(w_stations[0][1])
+        for x, pts_yz in w_stations:
+            for y, z in pts_yz:
+                verts.append((x, y, z))
+        for i in range(len(w_stations) - 1):
+            a, b = i * nr, (i + 1) * nr
+            for k in range(nr):
+                kn = (k + 1) % nr
+                faces.append((a + k, b + k, b + kn, a + kn))
+        faces.append(tuple(range(nr - 1, -1, -1)))
+        last = (len(w_stations) - 1) * nr
+        faces.append(tuple(range(last, last + nr)))
+        make_mesh_from_verts(f"JetWing_{side}", verts, faces, mat=mats["paint"], parent=root, col=col, smooth=False)
+
+        # Wingtip navigation beacon & yellow warning stripe
+        make_box(f"WingtipLight_{side}", (side * 5.38, -2.55, 0.02), (0.16, 0.22, 0.10), mats["nav_white"], parent=root, col=col)
+        make_box(f"WingtipStripe_{side}", (side * 5.18, -3.95, 0.01), (0.36, 0.14, 0.08), mats["yellow"], parent=root, col=col)
+
+        # Swept dogtooth horizontal stabilators (low & aft)
+        s_stations = [
+            (side * 1.15, [(-4.85, 0.08), (-5.75, 0.14), (-6.85, 0.05), (-6.85, -0.04), (-5.75, -0.06)]),
+            (side * 3.35, [(-6.35, 0.02), (-6.75, 0.05), (-7.35, 0.0), (-7.35, -0.04), (-6.75, -0.04)]),
         ]
-        make_mesh_from_verts(f"JetWing_{side}", w_verts, w_faces, mat=mats["paint"], parent=root, col=col, smooth=False)
+        sv, sf = [], []
+        snr = len(s_stations[0][1])
+        for x, pts_yz in s_stations:
+            for y, z in pts_yz:
+                sv.append((x, y, z))
+        for k in range(snr):
+            kn = (k + 1) % snr
+            sf.append((k, snr + k, snr + kn, kn))
+        sf.append(tuple(range(snr - 1, -1, -1)))
+        sf.append(tuple(range(snr, 2 * snr)))
+        make_mesh_from_verts(f"JetTailPlane_{side}", sv, sf, mat=mats["paint"], parent=root, col=col, smooth=False)
 
-        # Horizontal stabilators (tailplanes)
-        s_verts = [
-            (side * 1.1, -4.4, 0.06), (side * 1.1, -6.5, 0.06),
-            (side * 3.15, -6.2, 0.0), (side * 3.15, -7.1, 0.0),
-            (side * 1.1, -4.4, -0.08), (side * 1.1, -6.5, -0.08),
-            (side * 3.15, -6.2, -0.06), (side * 3.15, -7.1, -0.06),
+        # Twin aft tail booms flanking nozzles (signature F-15 feature)
+        make_box(f"TailBoom_{side}", (side * 1.24, -5.85, 0.08), (0.34, 2.25, 0.42), mats["slate"], bevel=0.06, parent=root, col=col)
+
+        # Tall UPRIGHT (0° cant!) twin vertical stabilizers with ECM tip pods & red/white band!
+        fin_verts = [
+            (side * 1.24 - 0.06, -3.75, 0.28), (side * 1.24 - 0.05, -6.15, 0.28),
+            (side * 1.24 - 0.04, -6.38, 3.05), (side * 1.24 - 0.04, -5.18, 3.05),
+            (side * 1.24 + 0.06, -3.75, 0.28), (side * 1.24 + 0.05, -6.15, 0.28),
+            (side * 1.24 + 0.04, -6.38, 3.05), (side * 1.24 + 0.04, -5.18, 3.05),
         ]
-        make_mesh_from_verts(f"JetTailPlane_{side}", s_verts, w_faces, mat=mats["paint"], parent=root, col=col, smooth=False)
+        fin_faces = [(0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (1, 5, 6, 2), (2, 6, 7, 3), (3, 7, 4, 0)]
+        make_mesh_from_verts(f"JetTailFin_{side}", fin_verts, fin_faces, mat=mats["paint"], parent=root, col=col, smooth=False)
+        # Top ECM pod & red accent band matching ET 40FTS tail caps
+        make_cylinder(f"TailECMPod_{side}", (side * 1.24, -5.82, 3.08), 0.11, 1.38, mats["slate"],
+                      rotation=(math.radians(90), 0.0, 0.0), verts=10, parent=root, col=col)
+        make_box(f"TailTipBand_{side}", (side * 1.24, -5.78, 2.74), (0.11, 1.22, 0.18), mats["helmet_red"], parent=root, col=col)
 
-        # Canted twin vertical tail fins
-        tilt = math.radians(-side * 24.0)
-        make_box(
-            f"JetTailFin_{side}",
-            (side * 1.48, -4.9, 1.38),
-            (0.11, 2.5, 2.35),
-            mats["paint"],
-            rotation=(math.radians(-18.0), tilt, 0.0),
-            bevel=0.02,
-            parent=root,
-            col=col,
-        )
+        # Angled F-15 Variable-Ramp Rectangular Air Intake (raked backward lip + dark hollow throat!)
+        in_verts = [
+            (side * 0.86, 2.95, 0.34), (side * 1.68, 2.95, 0.34),
+            (side * 1.68, 2.52, -0.44), (side * 0.86, 2.52, -0.44),
+            (side * 0.88, -0.65, 0.36), (side * 1.64, -0.65, 0.36),
+            (side * 1.64, -0.65, -0.42), (side * 0.88, -0.65, -0.42),
+        ]
+        make_mesh_from_verts(f"JetIntake_{side}", in_verts, fin_faces, mat=mats["paint"], parent=root, col=col, smooth=False)
+        make_box(f"JetIntakeThroat_{side}", (side * 1.27, 2.72, -0.05), (0.68, 0.18, 0.64), mats["dark"],
+                 rotation=(math.radians(22), 0.0, 0.0), parent=root, col=col)
+        # Upper intake ramp brow fairing blending smoothly forward
+        make_box(f"IntakeBrow_{side}", (side * 1.27, 3.12, 0.30), (0.82, 0.62, 0.08), mats["paint"],
+                 rotation=(math.radians(-10), 0.0, 0.0), parent=root, col=col)
 
-        # Side air intakes
-        make_box(f"JetIntake_{side}", (side * 1.25, 1.55, -0.18), (0.86, 2.8, 0.68), mats["paint"], bevel=0.08, parent=root, col=col)
-        make_box(f"JetIntakeDark_{side}", (side * 1.25, 2.98, -0.18), (0.72, 0.14, 0.56), mats["dark"], parent=root, col=col)
+        # Conformal Fuel Tank (CFT) hugging lower outer fuselage side (classic Strike Eagle!)
+        cft_stations = [
+            (1.15,  [(side * 1.38, -0.10), (side * 1.54, 0.08), (side * 1.66, -0.22), (side * 1.48, -0.52)]),
+            (-0.45, [(side * 1.40, -0.06), (side * 1.76, 0.12), (side * 1.92, -0.28), (side * 1.52, -0.62)]),
+            (-2.65, [(side * 1.40, -0.08), (side * 1.74, 0.10), (side * 1.88, -0.26), (side * 1.50, -0.58)]),
+            (-4.45, [(side * 1.38, -0.10), (side * 1.56, 0.02), (side * 1.62, -0.22), (side * 1.44, -0.44)]),
+        ]
+        loft_closed_profile(f"JetCFT_{side}", cft_stations, mats["slate"], root, col, smooth=True)
 
-        # Wing pylons for heavy unguided bombs
-        make_box(f"WingPylon_{side}", (side * 2.85, -0.95, -0.34), (0.16, 1.6, 0.44), mats["dark"], parent=root, col=col)
+        # 2x AIM-120 AMRAAM Missiles mounted on CFT stub rails
+        for j, (mx, mz) in enumerate([(side * 2.02, -0.18), (side * 1.84, -0.56)]):
+            make_box(f"MissileRail_{side}_{j}", (mx * 0.96, -1.25, mz + 0.06), (0.08, 1.8, 0.08), mats["dark"], parent=root, col=col)
+            build_amraam_missile(f"AMRAAM_{side}_{j}", (mx, -1.05, mz), mats, root, col)
 
-        # Scorched titanium exhaust nozzles
-        make_cylinder(
-            f"ExhaustNozzle_{side}",
-            (side * 0.72, -6.15, 0.0),
-            0.52,
-            1.15,
-            mats["titanium"],
-            rotation=(math.radians(90), 0.0, 0.0),
-            verts=20,
-            parent=root,
-            col=col,
-        )
+        # Inner wing pylon + sculpted external drop fuel tank
+        make_box(f"TankPylon_{side}", (side * 2.68, -1.05, -0.24), (0.14, 1.85, 0.36), mats["dark"], parent=root, col=col)
+        build_drop_tank(f"DropTank_{side}", (side * 2.68, -1.15, -0.62), mats["slate"], mats["dark"], root, col)
+
+        # Outer wing pylon carrying heavy Mk-84 unguided bombs (dropped in Shot 2!)
+        make_box(f"BombPylon_{side}", (side * 3.82, -0.85, -0.26), (0.14, 1.55, 0.36), mats["dark"], parent=root, col=col)
+
+        # Twin Feathered Scorched Titanium Exhaust Nozzles (16 actuator petals!)
+        make_cylinder(f"ExhaustBase_{side}", (side * 0.72, -6.18, 0.04), 0.50, 0.55, mats["dark"],
+                      rotation=(math.radians(90), 0.0, 0.0), verts=16, parent=root, col=col)
+        make_cylinder(f"ExhaustNozzle_{side}", (side * 0.72, -6.58, 0.04), 0.44, 0.85, mats["titanium"],
+                      rotation=(math.radians(90), 0.0, 0.0), verts=16, parent=root, col=col)
+        for p in range(12):
+            ang = 2.0 * math.pi * p / 12.0
+            px = side * 0.72 + math.cos(ang) * 0.44
+            pz = 0.04 + math.sin(ang) * 0.44
+            make_box(f"NozzlePetal_{side}_{p}", (px, -6.68, pz), (0.14, 0.62, 0.03), mats["titanium"],
+                     rotation=(0.0, -ang + math.pi * 0.5, 0.0), parent=root, col=col)
 
         # Twin supersonic afterburners (outer blue-orange cone + hot inner blue core)
-        bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=0.46, radius2=0.08, depth=4.6, location=(side * 0.72, -8.85, 0.0), rotation=(math.radians(90), 0.0, 0.0))
+        bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=0.40, radius2=0.06, depth=4.6,
+                                        location=(side * 0.72, -9.15, 0.04), rotation=(math.radians(90), 0.0, 0.0))
         ab_out = bpy.context.active_object
         ab_out.name = f"AfterburnerOuter_{side}"
         set_smooth(ab_out)
@@ -1232,7 +1467,8 @@ def build_fighter_jet():
         ab_out.parent = root
         link_to_collection(ab_out, col)
 
-        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=0.25, radius2=0.04, depth=2.9, location=(side * 0.72, -7.85, 0.0), rotation=(math.radians(90), 0.0, 0.0))
+        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=0.22, radius2=0.03, depth=2.8,
+                                        location=(side * 0.72, -8.15, 0.04), rotation=(math.radians(90), 0.0, 0.0))
         ab_in = bpy.context.active_object
         ab_in.name = f"AfterburnerCore_{side}"
         set_smooth(ab_in)
@@ -1241,7 +1477,7 @@ def build_fighter_jet():
         link_to_collection(ab_in, col)
 
         # Dynamic flickering afterburner point light illuminating tail & ocean mist
-        bpy.ops.object.light_add(type="POINT", location=(side * 0.72, -8.2, -0.1))
+        bpy.ops.object.light_add(type="POINT", location=(side * 0.72, -8.6, 0.0))
         ab_light = bpy.context.active_object
         ab_light.name = f"AfterburnerLight_{side}"
         ab_light.data.color = (1.0, 0.56, 0.24)
@@ -1251,11 +1487,13 @@ def build_fighter_jet():
         for f in range(1, TOTAL_FRAMES_DEFAULT + 1, 2):
             ab_light.data.energy = 11000.0 + 3800.0 * math.sin(f * 1.9 + side)
             ab_light.data.keyframe_insert(data_path="energy", frame=f)
-
-            # Subtle supersonic plume pulse
             s_len = 0.94 + 0.14 * math.sin(f * 2.3 + side * 1.5)
             ab_out.scale = (1.0, 1.0, s_len)
             ab_out.keyframe_insert(data_path="scale", frame=f)
+
+    # Right wing-root M61 Vulcan 20mm cannon fairing
+    make_cylinder("VulcanCannonFairing", (1.68, 2.35, 0.36), 0.09, 0.95, mats["dark"],
+                  rotation=(math.radians(90), 0.0, 0.0), verts=10, parent=root, col=col)
 
     # Animate jet root every frame for exact sync with cameras & ordnance
     for f in range(1, TOTAL_FRAMES_DEFAULT + 1):
@@ -1296,8 +1534,8 @@ def build_single_bomb(name: str, mats, col):
 def build_bombs(mats):
     col = get_or_create_collection("Ordnance")
     specs = [
-        ("Bomb_Left",  Vector((-2.85, -0.95, -0.78)), BOMB_L_RELEASE_FRAME, BOMB_L_IMPACT_FRAME, IMPACT_POS + Vector((-1.4, -1.2, 0.0))),
-        ("Bomb_Right", Vector((2.85,  -0.95, -0.78)), BOMB_R_RELEASE_FRAME, BOMB_R_IMPACT_FRAME, IMPACT_POS + Vector((1.6,  1.0,  0.0))),
+        ("Bomb_Left",  Vector((-3.82, -0.85, -0.68)), BOMB_L_RELEASE_FRAME, BOMB_L_IMPACT_FRAME, IMPACT_POS + Vector((-1.4, -1.2, 0.0))),
+        ("Bomb_Right", Vector((3.82,  -0.85, -0.68)), BOMB_R_RELEASE_FRAME, BOMB_R_IMPACT_FRAME, IMPACT_POS + Vector((1.6,  1.0,  0.0))),
     ]
     bombs = []
     for name, pylon_local, rel_f, imp_f, target in specs:
@@ -1353,7 +1591,7 @@ def build_tracers_and_sparks():
     set_bsdf(bsdf, "Emission Strength", 85.0)
 
     rng = random.Random(101)
-    gun_local = Vector((0.0, 4.4, -0.32))
+    gun_local = Vector((1.68, 2.85, 0.36))  # Right wing-root M61 Vulcan cannon
 
     # 20mm tracer stream fired from frame 78 to 138
     for idx, f_fire in enumerate(range(TRACER_START_FRAME, TRACER_END_FRAME, 2)):
@@ -1830,8 +2068,8 @@ def build_cameras(jet_root):
     for f in range(73, 145):
         jp, jr, _ = jet_pose(f)
         whip = smoothstep(73.0, 84.0, float(f))
-        start_off = Vector((16.5, -16.0, 2.0))
-        side_off = Vector((15.5, 4.5, -2.0))
+        start_off = Vector((19.5, -16.0, 3.0))
+        side_off = Vector((17.5, 5.2, 2.2))
         off = start_off.lerp(side_off, whip)
         shake = Vector((math.sin(f * 1.8) * 0.08, 0.0, math.cos(f * 2.4) * 0.08))
         cam2.location = jp + off + shake
