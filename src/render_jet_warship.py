@@ -524,9 +524,14 @@ def build_jet_materials():
 
     return {
         "paint": paint,
+        "slate": slate_gray,
+        "radome": radome_blue,
         "titanium": titanium,
         "canopy": canopy,
         "dark": dark_trim,
+        "missile": missile_white,
+        "helmet_red": helmet_red,
+        "nav_white": nav_white,
         "olive": olive_bomb,
         "yellow": yellow_band,
         "ab_outer": ab_outer,
