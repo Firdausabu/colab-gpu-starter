@@ -2047,11 +2047,11 @@ def build_cameras(jet_root):
             math.cos(f * 1.7) * 0.12,
             math.sin(f * 2.9) * 0.14 + math.sin(f * 5.1) * 0.06,
         ))
-        local_off = Vector((5.2, -13.2, -1.05))
+        local_off = Vector((6.4, -17.2, 0.95))
         cam1.location = jp + (jr @ local_off) + shake
         # Aim ahead past the jet straight toward the warship silhouette on the horizon
-        target = jp.lerp(SHIP_BASE_POS + Vector((0.0, 0.0, 8.0)), 0.42) + Vector((0.0, 12.0, 1.0))
-        aim_camera(cam1, target, roll_rad=math.radians(math.sin(f * 0.06) * 4.0))
+        target = jp.lerp(SHIP_BASE_POS + Vector((0.0, 0.0, 7.5)), 0.36) + Vector((0.0, 10.0, 0.5))
+        aim_camera(cam1, target, roll_rad=math.radians(math.sin(f * 0.06) * 3.5))
         cam1.keyframe_insert(data_path="location", frame=f)
         cam1.keyframe_insert(data_path="rotation_euler", frame=f)
 
